@@ -1,6 +1,6 @@
 export default {
   fetch(request) {
-    const destination = new URL("https://idep.ananmay01.workers.dev/tools/stickers/");
+    const destination = new URL("https://tools.idep.workers.dev/");
     destination.search = new URL(request.url).search;
     return Response.redirect(destination, 302);
   },
