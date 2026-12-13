@@ -1,4 +1,4 @@
-import {center,draw} from './motion.js'
+import {background,center,draw} from './motion.js'
 const width=1920,height=1080
 function report(i,n){
  if(i%4===0)postMessage({percent:Math.floor(i*100/n)})
@@ -38,12 +38,23 @@ function rgb(hex){
  return hex.slice(1).match(/../g).map(v=>parseInt(v,16))
 }
 async function gif(s){
- const {GIFEncoder}=await import('./vendor/gifenc.esm.js')
+ const {GIFEncoder,quantize,applyPalette}=await import('./vendor/gifenc.esm.js')
  const encoder=GIFEncoder(),n=Math.round(s.duration*25)
  const bg=rgb(s.bg),ball=rgb(s.ball)
  // Each index represents circle coverage, so solid exports retain smooth edges.
  // GIF transparency is binary. Threshold coverage to avoid a colored halo.
- const palette=Array.from({length:256},(_,i)=>bg.map((v,j)=>Math.round(v+(ball[j]-v)*i/255)))
+ let palette=Array.from({length:256},(_,i)=>bg.map((v,j)=>Math.round(v+(ball[j]-v)*i/255)))
+ // Index the stationary slide once. Reserve the final entry for the exact ball color.
+ let base=null
+ if(s.frame){
+  const slide=new OffscreenCanvas(width,height).getContext('2d')
+  background(slide,s)
+  const data=slide.getImageData(0,0,width,height).data
+  palette=quantize(data,255)
+  base=applyPalette(data,palette)
+  palette.push(ball)
+ }
+ const ballIndex=palette.length-1
  const pixels=new Uint8Array(width*height)
  const side=s.size+2
  const ctx=new OffscreenCanvas(side,side).getContext('2d',{willReadFrequently:true})
@@ -54,13 +65,16 @@ async function gif(s){
   ctx.arc(x-left,side/2,s.size/2,0,2*Math.PI)
   ctx.fill()
   const rgba=ctx.getImageData(0,0,side,side).data
-  pixels.fill(0)
+  if(base)pixels.set(base)
+  else pixels.fill(0)
   const first=Math.max(0,-left),last=Math.min(side,width-left)
   for(let y=0;y<side;y++){
    const row=(540-side/2+y)*width+left
    for(let col=first;col<last;col++){
     const alpha=rgba[(y*side+col)*4+3]
-    pixels[row+col]=s.transparent?(alpha>=128?255:0):alpha
+    if(base||s.transparent){
+     if(alpha>=128)pixels[row+col]=ballIndex
+    }else pixels[row+col]=alpha
    }
   }
   encoder.writeFrame(pixels,width,height,{palette:i===0?palette:null,delay:40,repeat:0,

@@ -8,12 +8,16 @@ export function center(s,phase){
  const t=ease(1-Math.abs(2*phase-1),s.ease)
  return 960+(t-.5)*(1920-s.size)*s.travel/100
 }
-export function draw(ctx,s,phase){
+export function background(ctx,s){
  if(s.transparent)ctx.clearRect(0,0,1920,1080)
  else{
   ctx.fillStyle=s.bg
   ctx.fillRect(0,0,1920,1080)
  }
+ if(s.frame)ctx.drawImage(s.frame,0,0)
+}
+export function draw(ctx,s,phase){
+ background(ctx,s)
  ctx.fillStyle=s.ball
  ctx.beginPath()
  ctx.arc(center(s,phase),540,s.size/2,0,2*Math.PI)

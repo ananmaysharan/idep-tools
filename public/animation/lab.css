@@ -55,3 +55,14 @@ input[type=color]{width:26px;height:26px;border:1px solid #0001}
  form{padding:0 15px}
  h1{font-size:21px}
 }
+
+[hidden]{display:none!important}
+.frame{display:flex;align-items:center;gap:12px;margin-top:15px;padding:10px;border:1px dashed #c9c9c3;font-size:13px}
+.frame button{padding:0 10px;background:#f3f3f1;flex:none}
+#filename{color:#64645e;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#remove,#copy{margin-left:auto}
+#copy{font-size:13px;padding-right:10px;border-right:1px solid var(--line);min-height:16px}
+#fileError{color:#b1000e;margin-top:6px}
+.dragover canvas,.dragover .frame{outline:2px solid #1474ed;outline-offset:1px}
+.dragover .frame{background:#eff7ff}
+@media(max-width:480px){.frame{gap:7px}.frame button{padding:0 6px}#filename{white-space:normal;overflow-wrap:anywhere}}
