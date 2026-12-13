@@ -8,6 +8,6 @@ Presentation exports default to 1920 × 1080 for slides. Select 3840 × 2160 und
 
 Open `public/index.html` in a browser to run locally. The generator runs entirely on your device and uses ABC Areal if installed, with Arial as a fallback.
 
-The `tools` Worker in the `idep` Cloudflare account serves static files from `public/`. Run `npx wrangler deploy` from the repository root and select the `idep` account.
+The `tools` Worker in the `idep` Cloudflare account serves static files from `public/`. Cloudflare Workers Builds automatically deploys pushes to `main` with `npx wrangler deploy`. Other branches have preview builds disabled.
 
 The former Workers `idep` and `idep-tools` in the personal account redirect old links. To change their destination, edit `legacy/redirect.js` and deploy with `npx wrangler deploy --config legacy/wrangler.jsonc --name <worker-name>` for each former Worker in the personal account.
