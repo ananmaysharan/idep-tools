@@ -1,6 +1,6 @@
 # IDEP Tools
 
-[Open the sticker generator](https://ananmaysharan.github.io/idep-tools/)
+[Open the sticker generator](https://ananmay.net/idep-tools/)
 
 Make transparent PNGs of scanned paper dots. Adjust the palette, spacing, grain, opacity, and shadows. Shuffle generates a fresh layout. The back arrow returns to the previous one.
 
