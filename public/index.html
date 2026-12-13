@@ -131,7 +131,9 @@ small .format{font-weight:450;gap:4px}
 small .format svg{width:11px}
 input[type=range]::-moz-range-thumb{appearance:none;background:var(--ink);width:12px;height:16px;border:0;border-radius:0}
 </style>
-
+<link rel="stylesheet" href="./tools.css">
+<style>@media(min-width:861px){body:has(.tools) main{min-height:calc(100dvh - 56px);max-width:calc(max(300px,(100dvh - 192px)*var(--ratio,1.778)) + 320px + 3*var(--pad))}}</style>
+<header class="tools"><a href="/" aria-current="page">Sticker generator</a><a href="/animation/">Animation Lab</a></header>
 <main>
 <div class="workspace"><div class="sheet">
 <canvas aria-label="Sticker preview"></canvas>

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Animation Lab · IDEP Tools</title>
+<link rel="stylesheet" href="/tools.css">
+<link rel="stylesheet" href="lab.css">
+<header class="tools"><a href="/">Sticker generator</a><a href="/animation/" aria-current="page">Animation Lab</a></header>
+<main>
+ <section class="stage">
+  <div class="row title"><h1>Side to side</h1><span>1920 × 1080 px</span></div>
+  <canvas width="1920" height="1080" aria-label="Ball moving from side to side"></canvas>
+  <div class="transport">
+   <button id="play" aria-label="Pause"><svg viewBox="0 0 20 20"><path d="M5 3h3v14H5zm7 0h3v14h-3z"/></svg></button>
+   <input id="seek" type="range" min="0" max="1000" value="0" aria-label="Loop position">
+   <span><output id="time">0.00</output> / <output id="end">2.00</output> s</span>
+   <button id="restart" aria-label="Restart loop" title="Restart loop"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 9a7 7 0 1 1 1 5M3 3v6h6"/></svg></button>
+  </div>
+ </section>
+ <form>
+  <section>
+   <div class="row"><h2>Motion</h2><button type="reset">Reset</button></div>
+   <label class="row">Easing<select id="ease"><option value="sine">Ease in-out</option><option value="smooth">Smoothstep</option><option value="linear">Linear</option></select></label>
+   <svg id="spacing" viewBox="0 0 290 28" aria-label="Ball positions at equal time intervals"></svg>
+   <label class="slider">Loop<input id="duration" type="range" min="0.4" max="8" step="0.2" value="2"><output></output></label>
+   <label class="slider">Travel<input id="travel" type="range" min="0" max="100" value="85"><output></output></label>
+   <label class="slider">Diameter<input id="size" type="range" min="20" max="960" step="2" value="300"><output></output></label>
+  </section>
+  <section>
+   <h2>Colors</h2>
+   <div id="palette"></div>
+   <label class="row">Ball<span class="color"><output></output><input type="color" id="ball" value="#d1000f"></span></label>
+   <label class="row">Background<span class="color"><output></output><input type="color" id="bg" value="#f5eee2"></span></label>
+  </section>
+  <section>
+   <h2>Export</h2>
+   <label class="check"><input type="checkbox" id="transparent">Transparent GIF</label>
+   <div class="actions"><button type="button" data-format="mp4">↓ MP4</button><button type="button" data-format="gif">↓ GIF</button></div>
+   <div id="progress" hidden><span role="status"></span><button type="button" id="cancel">Cancel</button></div>
+  </section>
+ </form>
+</main>
+<script type="module" src="lab.js"></script>
+</html>

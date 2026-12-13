@@ -1,0 +1,4 @@
+.tools{display:flex;align-items:stretch;gap:26px;height:56px;padding:0 var(--pad);border-bottom:1px solid #e6e6e3;font-size:15px;letter-spacing:-.035em}
+.tools a{display:flex;align-items:center;color:#72726c;text-decoration:none;border-bottom:2px solid transparent;padding-top:2px}
+.tools a:hover,.tools [aria-current]{color:#1d1d1b}
+.tools [aria-current]{border-color:currentColor;font-weight:600}

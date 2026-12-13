@@ -11,3 +11,11 @@ Open `public/index.html` in a browser to run locally. The generator runs entirel
 The `tools` Worker in the `idep` Cloudflare account serves static files from `public/`. Cloudflare Workers Builds automatically deploys pushes to `main` with `npx wrangler deploy`. Other branches have preview builds disabled.
 
 The former Workers `idep` and `idep-tools` in the personal account redirect old links. To change their destination, edit `legacy/redirect.js` and deploy with `npx wrangler deploy --config legacy/wrangler.jsonc --name <worker-name>` for each former Worker in the personal account.
+
+## [Animation Lab](https://tools.idep.workers.dev/animation/)
+
+Side to side animates one ball over a full round trip. Travel is a percentage of the width available after subtracting the diameter. Preview and export share the motion function in `public/animation/motion.js`.
+
+The browser exports a single 1920 × 1080 loop. GIFs repeat indefinitely at 25 fps and can have a transparent background. MP4s use H.264 at 60 fps with the selected background. Enable repeat in the slide player for continuous video. MP4 requires a browser with WebCodecs H.264 encoding support.
+
+Run `python3 -m http.server 8000 --directory public` and open http://localhost:8000/animation/ for local development. The worker uses vendored ES modules from gifenc 1.0.3 and mp4-muxer 5.2.2 with their MIT licenses in `public/animation/vendor/`.
