@@ -1,0 +1,1 @@
+function i(){return {name:"words",claim:()=>true,segment:(r,{id:t})=>[{id:t(r),string:r}]}}export{i as words};

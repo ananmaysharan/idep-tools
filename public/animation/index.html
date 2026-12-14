@@ -8,44 +8,108 @@
 <header class="tools"><a href="/">Sticker generator</a><a href="/animation/" aria-current="page">Animation Lab</a></header>
 <main>
  <section class="stage">
-  <div class="row title"><h1>Side to side</h1><span>1920 × 1080 px</span></div>
-  <canvas width="1920" height="1080" aria-label="Ball moving from side to side"></canvas>
+  <div class="row title"><h1><a href="./">Side to side</a><a href="?mode=text">Text morph</a><a href="?mode=zoom">Zoom</a></h1><span class="dimensions"><input form="controls" id="width" type="number" aria-label="Canvas width" min="64" max="3840" step="2" value="1920"> × <input form="controls" id="height" type="number" aria-label="Canvas height" min="64" max="3840" step="2" value="1080"> px</span></div>
+  <div class="preview"><canvas width="1920" height="1080" aria-label="Ball moving from side to side"></canvas></div>
   <div class="transport">
    <button id="play" aria-label="Pause"><svg viewBox="0 0 20 20"><path d="M5 3h3v14H5zm7 0h3v14h-3z"/></svg></button>
    <input id="seek" type="range" min="0" max="1000" value="0" aria-label="Loop position">
    <span><output id="time">0.00</output> / <output id="end">2.00</output> s</span>
    <button id="restart" aria-label="Restart loop" title="Restart loop"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 9a7 7 0 1 1 1 5M3 3v6h6"/></svg></button>
   </div>
+  <div class="textOnly">
+   <div id="composition"></div>
+   <div class="row blockBar">
+    <button id="pause">Pause</button>
+    <button id="restartText">Restart</button>
+    <button id="solo" aria-pressed="false">Solo block</button>
+   </div>
+  </div>
+  <section class="sequence ballOnly">
+   <div class="row"><h2>Speed</h2><span>1× = 4 s per round trip</span></div>
+   <div class="slider"><label for="initialValue">Start</label><input form="controls" id="initial" type="range" aria-label="Start speed" min="0.5" max="32" step="0.1" value="2"><span><input form="controls" id="initialValue" type="number" min="0.5" max="32" step="0.1" value="2"> ×</span></div>
+   <div class="slider"><label for="middleValue">Middle</label><input form="controls" id="middle" type="range" aria-label="Middle speed" min="0.5" max="32" step="0.1" value="4"><span><input form="controls" id="middleValue" type="number" min="0.5" max="32" step="0.1" value="4"> ×</span></div>
+   <div class="slider"><label for="finishValue">Finish</label><input form="controls" id="finish" type="range" aria-label="Finish speed" min="0.5" max="32" step="0.1" value="10"><span><input form="controls" id="finishValue" type="number" min="0.5" max="32" step="0.1" value="10"> ×</span></div>
+   <label class="ramp">After two round trips, ramp over <input form="controls" type="number" id="ramp" min="0.5" max="12" step="0.1" value="3"> s</label>
+  </section>
   <div class="frame">
    <input id="file" type="file" accept="image/png" hidden>
    <button id="choose">Add PNG</button>
-   <span id="filename" role="status">Drop a frame here or paste a PNG</span>
+   <span id="filename" role="status">Drop or paste a PNG</span>
    <button hidden id="remove">Remove</button>
   </div>
   <div id="fileError" role="alert"></div>
  </section>
- <form>
+ <form id="controls">
   <section>
-   <div class="row"><h2>Motion</h2><button type="button" id="copy" aria-live="polite">Copy params</button><button type="reset">Reset</button></div>
-   <label class="row">Easing<select id="ease"><option value="sine">Ease in-out</option><option value="smooth">Smoothstep</option><option value="linear">Linear</option></select></label>
+   <div class="row"><h2 id="modeTitle">Motion</h2><button type="button" id="edit">Edit JSON</button><button type="button" id="copy" aria-live="polite">Copy params</button><button type="reset">Reset</button></div>
+   <div class="textOnly editor">
+    <label class="row">Block<select id="block"></select></label>
+    <label>Heading<input id="heading" maxlength="80" value="Produce"></label>
+    <label>Rotating words<textarea id="words" rows="4" maxlength="360" spellcheck="false">Refine
+Complete
+Polish
+Demonstrate</textarea></label>
+    <h2>All blocks</h2>
+    <div class="slider"><label for="speedValue">Speed</label><input id="speed" type="range" aria-label="Animation speed" min="0.25" max="4" step="0.05" value="1"><span><input id="speedValue" type="number" min="0.25" max="4" step="0.05" value="1"> ×</span></div>
+    <div id="effects" role="group" aria-label="Transition effects">
+     <button type="button" data-effect="mask">Mask</button>
+     <button type="button" data-effect="blur">Blur</button>
+     <button type="button" data-effect="roll">Roll</button>
+    </div>
+    <label class="row" id="blurRow">Blur <span><input type="number" id="blurPx" min="0" max="24" step="0.1" value="2"> px</span></label>
+    <div class="typeSettings">
+     <label>Size <span><input type="number" id="fontSize" min="8" max="240" value="36"> px</span></label>
+     <label>Line height <span><input type="number" id="leading" min="110" max="250" value="140"> %</span></label>
+     <label>Tracking <span><input type="number" id="tracking" min="-10" max="30" step="0.1" value="-1"> %</span></label>
+     <label>Hold <span><input type="number" id="hold" min="0" max="6" step="0.05" value="1.2"> s</span></label>
+     <label>Morph <span><input type="number" id="morph" min="0.1" max="3" step="0.01" value="0.35"> s</span></label>
+    </div>
+   </div>
+   <div class="ballOnly">
+   <label class="row">Easing<select id="ease"><option value="sine">Ease in-out</option><option value="quart">Ease in-out quart</option><option value="smooth">Smoothstep</option><option value="linear">Linear</option></select></label>
    <svg id="spacing" viewBox="0 0 290 28" aria-label="Ball positions at equal time intervals"></svg>
-   <label class="slider">Loop<input id="duration" type="range" min="0.4" max="8" step="0.2" value="2"><output></output></label>
-   <label class="slider">Travel<input id="travel" type="range" min="0" max="100" value="85"><output></output></label>
-   <label class="slider">Diameter<input id="size" type="range" min="20" max="960" step="2" value="300"><output></output></label>
+   <div class="slider"><label for="travelValue">Travel</label><input id="travel" type="range" aria-label="Travel slider" min="0" max="100" step="0.1" value="60"><span><input type="number" id="travelValue" min="0" max="100" step="0.1" value="60"> %</span></div>
+   <div class="slider"><label for="sizeValue">Diameter</label><input id="size" type="range" aria-label="Diameter slider" min="1" max="1080" step="1" value="40"><span><input type="number" id="sizeValue" min="1" max="1080" step="1" value="40"> px</span></div>
+   </div>
   </section>
-  <section>
+  <section class="ballOnly">
    <h2>Colors</h2>
    <div id="palette"></div>
-   <label class="row">Ball<span class="color"><output></output><input type="color" id="ball" value="#d1000f"></span></label>
-   <label class="row">Background<span class="color"><output></output><input type="color" id="bg" value="#f5eee2"></span></label>
+   <div class="row"><label for="ballHex">Ball</label><span class="color"><input id="ballHex" type="text" spellcheck="false" maxlength="7" pattern="#?[A-Fa-f0-9]{6}"><input type="color" aria-label="Ball picker" id="ball" value="#ff6b0b"></span></div>
+   <div class="row"><label for="bgHex">Background</label><span class="color"><input id="bgHex" type="text" spellcheck="false" maxlength="7" pattern="#?[A-Fa-f0-9]{6}"><input type="color" aria-label="Background picker" id="bg" value="#ffffff"></span></div>
   </section>
-  <section>
-   <h2>Export</h2>
-   <label class="check"><input type="checkbox" id="transparent">Transparent GIF (ball only)</label>
+  <section class="ballOnly">
+   <label class="check trail"><input type="checkbox" id="trail">Trail</label>
+   <div class="row"><h2>Export</h2><button id="history" type="button" disabled>History</button></div>
+   <div id="saveWarning" role="status"></div>
+   <label class="row">MP4 size<select id="mp4Scale"><option value="1">1×</option><option value="2">2×</option></select></label>
+   <div class="rates"><label>MP4 <input type="number" id="mp4Fps" min="1" max="60" value="60"> fps</label><label>GIF <input type="number" id="gifFps" min="1" max="50" value="25"> fps</label></div>
+   <label class="check"><input type="checkbox" id="transparent">Transparent GIF (hides slide)</label>
    <div class="actions"><button type="button" data-format="mp4">↓ MP4</button><button type="button" data-format="gif">↓ GIF</button></div>
    <div id="progress" hidden><span role="status"></span><button type="button" id="cancel">Cancel</button></div>
   </section>
  </form>
 </main>
-<script type="module" src="lab.js"></script>
+<dialog aria-label="Edit JSON">
+ <h2>Edit JSON</h2>
+ <label class="ballOnly" id="savedLabel" hidden>History<select id="saved"></select></label>
+ <textarea id="json" spellcheck="false" aria-label="Parameters as JSON"></textarea>
+ <div role="alert" id="jsonError"></div>
+ <div class="actions"><button id="apply">Apply</button><button id="close">Cancel</button></div>
+</dialog>
+<script type="module">
+const mode=new URLSearchParams(location.search).get('mode')
+if(mode==='zoom'){
+ document.body.classList.add('zoomMode')
+ document.querySelectorAll('.ballOnly,.textOnly,.dimensions,.frame,#fileError,dialog').forEach(el=>el.remove())
+ await import('./zoom.js')
+}else if(mode==='text'){
+ document.body.classList.add('textMode')
+ document.querySelectorAll('.ballOnly,.dimensions,.preview,.transport,.frame,#fileError').forEach(el=>el.remove())
+ await import('./text.js')
+}else{
+ document.querySelectorAll('.textOnly').forEach(el=>el.remove())
+ await import('./lab.js')
+}
+</script>
 </html>
