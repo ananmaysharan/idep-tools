@@ -1,9 +1,8 @@
-import {keys} from './sequence-settings.js'
 import {key as linesKey,parse,initial,clamp} from './line-scene.js'
 import {origin} from './line-path.js'
 import {defaults,matchLines} from './cone-render.js'
 
-export const coneKey=keys.cone
+export const coneKey='idep.coneLab.v1'
 const geometry=[
  ['length','Length',480,1560,1,'px'],['opening','Opening',160,960,1,'px'],
  ['depth','Depth',10,85,1,'%'],['center','Base Y',94,986,1,'px']

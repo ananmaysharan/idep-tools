@@ -1,4 +1,3 @@
-import {keys} from './sequence-settings.js'
 import {layer,defaultColor,defaultCone} from './line-path.js'
 import {strokeDefaults} from './marker.js'
 
@@ -15,7 +14,7 @@ const timing=[['start','Start',0,60,.01,'s'],['duration','Draw',.25,30,.01,'s']]
 const hold=['hold','Hold',0,15,.05,'s']
 const initial=()=>({cone:{...defaultCone},lines:Array.from({length:5},(_,i)=>layer(i)),
  ink:{...strokeDefaults,width:5,jitter:0,taper:48,split:52},hold:1.25})
-const key=keys.lines
+const key='idep.lineLab.v1'
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v))
 const round=v=>Math.round(v*100)/100
 const hasFields=(obj,fields)=>fields.every(([k,,min,max,step])=>Number.isFinite(obj[k])&&obj[k]>=min&&obj[k]<=max&&(step!==1||Number.isInteger(obj[k])))

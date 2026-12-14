@@ -22,14 +22,6 @@ Run `python3 -m http.server 8000 --directory public` and open http://localhost:8
 
 Drop, paste, or choose a slide PNG to preview it behind the ball. The image stays in browser memory and fits the canvas without cropping. MP4s and opaque GIFs include the frame. Transparent GIFs export only the ball so you can place it over the original slide. Copy params puts the current settings and optional frame filename and dimensions on the clipboard as JSON.
 
-## Neha’s animation settings
-
-[Open the editable sequence](https://tools.idep.workers.dev/animation/?mode=dots&preset=neha) or [start at Lines on the local server](http://localhost:8000/animation/?mode=lines&preset=neha). The five tabs share one [settings file](public/animation/presets/neha.json). The sequence runs from Lines through Cone, Line zoom, Long cone and Dots. Each tab starts from the previous tab’s final frame.
-
-- Keep `&preset=neha` in the URL to work in a separate copy. The five tab links do this automatically. **Exit** returns to your regular settings.
-- Edits stay in your browser. **Restore preset** reloads all five tabs’ settings from the checked-in file. Use this after changing the file locally.
-- To share a revision, open **Dots → Sequence settings → Save JSON** and save the export as `public/animation/presets/neha.json`. The file includes the editable settings for all five tabs. The renderer calculates the long cone’s tip and opening from the camera and radius.
-
 ## Lines
 
 Open [Lines](http://127.0.0.1:8764/animation/?mode=lines) on the current local server, or use `/animation/?mode=lines` on your development port.
@@ -73,4 +65,4 @@ Open [Line zoom](http://127.0.0.1:8764/animation/?mode=line-zoom) in the same br
 - **Speed** controls all flights. **Dot speed** multiplies the selected dot’s speed. **Stagger** sets the time between launches in seconds. Set it to zero for a simultaneous launch.
 - Click a colored timeline bar to play from that launch. Use **+ Dot** and **Remove** for one to twelve dots. Each dot lands flat on the base with the same perspective as the far oval.
 
-Run `node tests/sequence-settings.mjs`, `node tests/long-cone.mjs`, `node tests/line-zoom.mjs`, `node tests/cone.mjs`, `node tests/lines.mjs`, `node tests/camera.mjs` and `node tests/motion.mjs` from the root.
+Run `node tests/long-cone.mjs`, `node tests/line-zoom.mjs`, `node tests/cone.mjs`, `node tests/lines.mjs`, `node tests/camera.mjs` and `node tests/motion.mjs` from the root.
