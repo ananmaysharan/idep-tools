@@ -1,5 +1,5 @@
-import {markerImage,strokeProgress,markerPadding,baseline,nibRadius} from './marker.js'
-import {defaults} from './blocks.js'
+import {lettering} from './lettering.js'
+import {strokeDefaults,markerImage,strokeProgress,markerPadding,baseline,nibRadius} from './marker.js'
 import {ease} from './motion.js'
 import {pose,project,movePoint} from './camera.js'
 import {studio} from './studio.js'
@@ -10,7 +10,7 @@ const stage=document.querySelector('.preview')
 document.querySelector('h1 a[href="?mode=zoom"]').setAttribute('aria-current','page')
 document.querySelector('.title').insertAdjacentHTML('beforeend',`<button id="inspect" aria-pressed="false">Camera path</button>`)
 stage.innerHTML=`<div id="camera" aria-hidden="true"></div>
- <div id="reveal"></div><div id="rig" hidden>
+ <div id="rig" hidden>
   <canvas aria-label="3D camera path" title="Drag empty space to orbit" aria-describedby="gestures"></canvas>
   <div class="position" role="group" aria-label="Camera position in pixels">
    ${['X','Y','Height'].map((label,i)=>`<label>${label}<input type="number" aria-label="Camera ${label}" ${i===2?'min="73" max="5000"':''}>px</label>`).join('')}
@@ -19,26 +19,27 @@ stage.innerHTML=`<div id="camera" aria-hidden="true"></div>
  </div>`
 const rig=$('rig')
 const camera=$('camera')
-const reveal=$('reveal')
-const samples=Array.from({length:9},()=>{
+const type=lettering(camera)
+const samples=Array.from({length:8},()=>{
  const slide=camera.appendChild(document.createElement('div'))
- const text=slide.appendChild(document.createElement('span'))
  const ink=slide.appendChild(document.createElement('img'))
  ink.alt=''
  ink.draggable=false
- return {slide,text,ink}
+ return {slide,ink}
 })
+const strokeControls=[
+ ['length','Length',40,1800,1,1000,'px'],
+ ['thickness','Thickness',1,10,.1,7,'px'],
+ ...Object.entries(strokeDefaults).map(([key,value])=>[
+  key,key==='split'?'Split nib':key[0].toUpperCase()+key.slice(1),0,100,1,value,'%'
+ ])
+]
 const controls=[
  ['size','Size',12,120,1,36,'px'],
  ['scale','Zoom',1,20,.1,3,'×'],
- ['duration','Duration',.2,6,.05,1,'s'],
  ['left','Left margin',0,90,1,14,'%'],
  ['blur','Motion blur',0,50,1,10,'ms'],
- ['before','Start hold',0,5,.1,1,'s'],
- ['after','End hold',0,10,.1,1.5,'s'],
- ['drawTime','Draw time',.3,10,.1,2.4,'s'],
- ['length','Length',40,1800,1,1000,'px'],
- ['thickness','Thickness',1,10,.1,7,'px']
+ ...strokeControls
 ]
 function slider([id,label,min,max,step,value,unit]){
  const attrs='min="'+min+'" max="'+max+'" step="'+step+'" value="'+value+'"'
@@ -54,30 +55,51 @@ form.innerHTML=`
 </section>
 <section>
  <h2>Camera</h2>
- ${controls.slice(1,3).map(slider).join('')}
+ ${slider(controls[1])}
  <details><summary>Framing and motion</summary>
- ${controls.slice(3,5).map(slider).join('')}
+ ${controls.slice(2,4).map(slider).join('')}
  <label class="row">Easing<select id="ease"><option value="quart">Ease in-out quart</option><option value="sine" selected>Ease in-out</option><option value="linear">Linear</option></select></label></details>
 </section>
 <section>
- <label class="check"><input type="checkbox" id="marker" checked>Draw line after zoom</label>
- <div id="lineControls">
- ${slider(controls[7])}
- <details><summary>Stroke</summary>${controls.slice(8).map(slider).join('')}</details>
- </div>
+ <h2>Line</h2>
+ <details><summary>Stroke</summary>${strokeControls.slice(0,5).map(slider).join('')}</details>
+ <details><summary>Ink</summary>${strokeControls.slice(5).map(slider).join('')}</details>
 </section>
 <section>
  <h2>Playback</h2>
- <details><summary>Hold times</summary>${controls.slice(5,7).map(slider).join('')}</details>
- <label class="row">Then<select id="block"><option value="">Hold</option></select></label>
  <div class="row"><label class="check"><input type="checkbox" id="loop" checked>Loop</label><button id="copy" type="button">Copy params</button></div>
 </section>`
-defaults.forEach(([name],i)=>$('block').add(new Option(name,String(i))))
+const stages=[
+ ['before','Start',1,0],
+ ['duration','Zoom',1,.2],
+ ['pause','Pause',1,0],
+ ['drawTime','Draw',2.4,.3],
+ ['after','Hold',1.5,0],
+]
 document.querySelector('.transport').insertAdjacentHTML('afterend',`
+<div class="stages" role="group" aria-label="Stage durations">
+ ${stages.map(([id,label,value,min])=>`
+  <div class="phase" id="${id}Phase">
+   <button type="button" aria-label="Play from ${label}">${label}</button>
+   <label><input form="controls" aria-label="${label} duration" id="${id}" type="number" min="${min}" max="60" step="0.01" value="${value}">s</label>
+  </div>`).join('')}
+</div>
 <div class="row zoomFooter">
  <span id="gestures" hidden>Drag to orbit · Shift-drag to pan · Scroll to zoom · Drag the line or height arrow</span>
  <span id="dimensions">1920 × 1080 px</span><button id="screen">Full screen</button>
 </div>`)
+for(const [id] of stages){
+ const phase=$(id+'Phase')
+ phase.querySelector('button').onclick=()=>play(true,s.starts[id])
+ $(id).onfocus=()=>{play(false,s.starts[id]);$(id).select()}
+ $(id).oninput=()=>{
+  if(!$(id).value||!$(id).validity.valid)return
+  configure()
+  play(false,s.starts[id])
+ }
+ $(id).onblur=()=>{$(id).value=s[id]}
+ $(id).onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$(id).blur()}}
+}
 let path=[]
 const undoStack=[]
 function checkpoint(){
@@ -118,104 +140,79 @@ const clamp=t=>Math.max(0,Math.min(1,t))
 const fill=input=>input.style.setProperty('--p',100*(input.value-input.min)/(input.max-input.min)+'%')
 let s,elapsed=0,running=false,start=0,raf
 function read(){
- const values=Object.fromEntries(controls.map(([id])=>[id,+$(id).value]))
- return {...values,path,marker:$('marker').checked,word:$('word').value,x:+$('x').value,y:+$('y').value,ease:$('ease').value,block:$('block').value,loop:$('loop').checked}
+ const values=Object.fromEntries([...controls,...stages].map(([id])=>[id,$(id).valueAsNumber]))
+ return {...values,path,word:$('word').value,x:+$('x').value,y:+$('y').value,ease:$('ease').value,loop:$('loop').checked}
 }
 function configure(){
  s=read()
- s.zoomEnd=s.before+s.duration
- s.drawStart=s.zoomEnd+.16
- s.end=s.marker?s.drawStart+s.drawTime:s.zoomEnd
- $('lineControls').hidden=!s.marker
- s.group=defaults[s.block]
- const revealDuration=s.group ? .4+1.55*(s.group.length-1) : 0
- s.total=s.end+s.after+revealDuration
- for(const [id] of controls)fill($(id))
- // Integer oversampling avoids a change of font metrics when editing zoom.
- s.typeScale=Math.max(4,Math.ceil(s.scale))
- // Keep the type fixed on the slide, including the reference's 8px inset.
- for(const {text} of samples){
-  text.textContent=s.word
-  text.style.fontSize=s.size*s.typeScale+'px'
-  text.style.left=(s.x+8)*s.typeScale+'px'
-  text.style.top=s.y*s.typeScale+'px'
+ s.starts={}
+ s.total=0
+ s.phases=[]
+ for(const [id] of stages){
+  const phase=$(id+'Phase')
+  s.starts[id]=s.total
+  s.total+=s[id]
+  s.phases.push({phase,start:s.starts[id],end:s.total})
  }
+ s.zoomEnd=s.starts.pause
+ s.drawStart=s.starts.drawTime
+ s.end=s.starts.after
+ for(const [id] of controls)fill($(id))
+ s.typeScale=Math.max(4,Math.ceil(s.scale))
  s.leftEdge=s.x+8
  s.centerY=s.y+s.size*.66
- // Measure the live word so edits and font size changes preserve the gap.
- s.lineX=s.leftEdge+samples[0].text.offsetWidth/s.typeScale+16
- if(s.marker){
-  const {src,pad,height}=markerImage(s.length,s.thickness)
-  for(const {ink} of samples){
-   if(ink.src!==src)ink.src=src
-   ink.style.width=(s.length+2*pad)*s.typeScale+'px'
-   ink.style.height=height*s.typeScale+'px'
-   ink.style.left=(s.lineX-pad)*s.typeScale+'px'
-   ink.style.top=(s.centerY-height/2)*s.typeScale+'px'
-  }
- }
- reveal.replaceChildren()
- if(s.group){
-  const title=document.createElement('strong')
-  title.textContent=s.group[0]
-  reveal.append(title)
-  for(const text of s.group.slice(1)){
-   const word=document.createElement('span')
-   word.textContent=text
-   reveal.append(word)
-  }
+ s.lineX=s.leftEdge+type.prepare(s)+16
+ const {src,pad,height}=markerImage(s.length,s.thickness,s)
+ for(const {ink} of samples){
+  if(ink.texture!==src){ink.texture=src;ink.src=src}
+  ink.style.width=(s.length+2*pad)*s.typeScale+'px'
+  ink.style.height=height*s.typeScale+'px'
+  ink.style.left=(s.lineX-pad)*s.typeScale+'px'
+  ink.style.top=(s.centerY-height/2)*s.typeScale+'px'
  }
  $('end').value=s.total.toFixed(2)
 }
 // Sample the same shot clock for playback, scrubbing and frame stepping.
 function positionAt(time){
- if(s.marker&&time>s.drawStart)return 1+strokeProgress(clamp((time-s.drawStart)/s.drawTime))
+ if(time>s.drawStart)return 1+strokeProgress(clamp((time-s.drawStart)/s.drawTime))
  return ease(clamp((time-s.before)/s.duration),s.ease)
 }
-// Integrate several camera positions over the shutter interval. The live
-// text is typeset at final scale so zooming in never magnifies a small bitmap.
+// Sample the lettering and the stroke at the same shutter times.
 function paint(){
  const ratio=camera.getBoundingClientRect().width/1920
  const position=positionAt(elapsed)
- const endProgress=s.group?ease(clamp((elapsed-s.end-s.after)/.4),'smooth'):0
  const view=pose(s,position)
  if(!rig.hidden)drawRig(s,position,view)
  const shutter=Number.isInteger(position)?0:s.blur/1000
  const count=shutter?samples.length:1
- camera.style.opacity=1-endProgress
+ const views=[]
  for(let i=0;i<samples.length;i++){
   const {slide,ink}=samples[i]
   slide.hidden=i>=count
   if(slide.hidden)continue
   const at=shutter?positionAt(elapsed+(i/(samples.length-1)-.5)*shutter):position
+  views.push(shutter?pose(s,at):view)
   ink.hidden=at<=1
-  if(!ink.hidden){
-   // Round the exposed edge around the moving nib.
-   const tip=(at-1)*s.length
-   const x=(tip+markerPadding)*s.typeScale
-   const y=(16+baseline(tip,s.length))*s.typeScale
-   const r=(nibRadius(tip,s.length,s.thickness)+.15)*s.typeScale
-   // A round nib grows from a dab and joins the baked end cap without a jump.
-   ink.style.clipPath=at===2?'none':
-    `path("M0 0 H${x} V${y-r} A${r} ${r} 0 0 1 ${x} ${y+r} V${32*s.typeScale} H0 Z")`
-  }
+  if(ink.hidden)continue
+  // Round the exposed edge around the moving nib.
+  const tip=(at-1)*s.length
+  const x=(tip+markerPadding)*s.typeScale
+  const y=(16+baseline(tip,s.length,s))*s.typeScale
+  const r=(nibRadius(tip,s.length,s.thickness,s)+.15)*s.typeScale
+  // A round nib grows from a dab and joins the baked end cap without a jump.
+  ink.style.clipPath=at===2?'none':
+   `path("M0 0 H${x} V${y-r} A${r} ${r} 0 0 1 ${x} ${y+r} V${32*s.typeScale} H0 Z")`
   slide.style.opacity=1/count
-  slide.style.transform=project(shutter?pose(s,at):view,ratio,s.typeScale)
+  slide.style.transform=project(views[i],ratio,s.typeScale)
  }
- if(s.group){
-  reveal.style.opacity=endProgress
-  const localTime=Math.max(0,elapsed-s.end-s.after-.4)
-  const index=Math.min(s.group.length-2,Math.floor(localTime/1.55))
-  const blend=ease(clamp((localTime-index*1.55-1.2)/.35),'smooth')
-  for(let i=1;i<reveal.children.length;i++){
-   const word=reveal.children[i]
-   const offset=i-1-index
-   const alpha=offset===0?(i===reveal.children.length-1?1:1-blend):offset===1?blend:0
-   word.style.opacity=alpha
-   word.style.transform='translateY('+((offset===0?-1:1)*(1-alpha)*.44)+'em)'
-   word.style.filter='blur('+(1-alpha)*2+'px)'
-  }
+ type.draw(s,views,ratio)
+ const active=s.phases.find(item=>elapsed<item.end)??s.phases.at(-1)
+ for(const {phase} of s.phases){
+  if(phase===active.phase){
+   if(!phase.hasAttribute('aria-current'))phase.setAttribute('aria-current','step')
+  }else if(phase.hasAttribute('aria-current'))phase.removeAttribute('aria-current')
  }
+ active.phase.style.setProperty('--played',100*clamp((elapsed-active.start)/(active.end-active.start||1))+'%')
  $('seek').value=elapsed/s.total*1000
  fill($('seek'))
  $('time').value=elapsed.toFixed(2)
@@ -290,9 +287,7 @@ form.oninput=({target})=>{
  if(['word','x','y','size'].includes(key))play(false,0)
  else if(key==='blur')play(running,elapsed<=s.before||elapsed>=s.end?s.before+s.duration/2:elapsed)
  else if(key==='scale'||key==='left')play(false,s.zoomEnd)
- else if(key==='marker'||key==='drawTime')play(true,s.zoomEnd)
- else if(key==='length'||key==='thickness')play(false,s.drawStart+s.drawTime*.45)
- else if(key==='block')play(true,s.block?s.end+s.after:0)
+ else if(strokeControls.some(([id])=>id===key))play(false,elapsed>s.drawStart&&elapsed<=s.total?elapsed:s.end)
  else if(key==='loop')play(running)
  else play(true,Math.max(0,s.before-.15))
 }
@@ -303,7 +298,7 @@ for(const input of form.querySelectorAll('[type=number]')){
 }
 $('copy').onclick=async()=>{
  try{
-  await navigator.clipboard.writeText(JSON.stringify({animation:'Zoom',...read(),block:s.group?.[0]??null},(_,v)=>typeof v==='number'?+v.toFixed(8):v,2))
+  await navigator.clipboard.writeText(JSON.stringify({animation:'Zoom',...read()},(_,v)=>typeof v==='number'?+v.toFixed(8):v,2))
   $('copy').textContent='Copied'
  }catch{$('copy').textContent='Copy failed'}
  setTimeout(()=>$('copy').textContent='Copy params',1600)

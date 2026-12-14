@@ -49,17 +49,17 @@ export function studio(root,{seek,change,checkpoint,repaint}){
   ctx.font='500 '+s.size+'px Areal, Arial'
   ctx.fillStyle='#111'
   ctx.fillText(s.word,s.leftEdge,s.centerY+s.size*.34)
-  if(t>1&&s.marker){
+  if(t>1){
    ctx.beginPath()
-   for(let x=0;x<=(t-1)*s.length;x+=2)ctx.lineTo(s.lineX+x,s.centerY+baseline(x,s.length))
+   for(let x=0;x<=(t-1)*s.length;x+=2)ctx.lineTo(s.lineX+x,s.centerY+baseline(x,s.length,s))
    ctx.strokeStyle='#222';ctx.lineWidth=s.thickness;ctx.stroke()
   }
   ctx.restore()
   const corners=footprint(view)
   path(corners,orange,1,'#ff6b0b0f')
   for(const point of corners)path([view.eye,point],'#ec530066')
-  const times=knots(s.path,s.marker)
-  const curve=Array.from({length:s.marker?401:201},(_,i)=>pose(s,i/200).eye)
+  const times=knots(s.path,true)
+  const curve=Array.from({length:401},(_,i)=>pose(s,i/200).eye)
   path(curve,'#242420',2)
   const nodes=times.map(at=>({at,xy:screen(pose(s,at).eye)}))
   const active=screen(view.eye)

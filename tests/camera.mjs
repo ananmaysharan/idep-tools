@@ -38,8 +38,8 @@ assert.deepEqual(pose(edited,.25).eye,[900,505,1250])
 assert.deepEqual(pose(edited,.5).eye,[900,540,1100])
 assert.deepEqual(pose(edited,1),previous)
 
-import {strokeProgress,baseline,nibRadius} from '../public/animation/marker.js'
-const ink={...shot,marker:true,length:1000,lineX:330,path:[]}
+import {strokeProgress,baseline,nibRadius,strokeDefaults} from '../public/animation/marker.js'
+const ink={...shot,length:1000,lineX:330,path:[]}
 let last=pose(ink,1)
 assert.deepEqual(last,previous)
 for(let frame=1;frame<=144;frame++){
@@ -65,8 +65,15 @@ const line=Array.from({length:1001},(_,x)=>baseline(x,1000))
 assert.ok(Math.max(...line)-Math.min(...line)>3)
 for(let x=1;x<1000;x++){
  assert.ok(Math.abs(line[x-1]+line[x+1]-2*line[x])<.01)
- assert.ok(Math.abs(nibRadius(x,1000,7)-3.5)<.5)
+ const radius=nibRadius(x,1000,7)
+ assert.ok(radius>0&&radius<4.5)
+ assert.ok(Math.abs(radius-nibRadius(x-1,1000,7))<.08)
+ assert.equal(nibRadius(x,1000,7,{pressure:0,taper:0}),3.5)
+ assert.equal(Math.abs(baseline(x,1000,{bend:0})),0)
 }
+
+assert.ok(nibRadius(1000,1000,7)<1)
+assert.ok(nibRadius(1000,1000,7,{...strokeDefaults,taper:0})>2.5)
 
 // A single rise and fall in apparent zoom speed, with no early pan stop.
 for(const scale of [1.25,3,10]){

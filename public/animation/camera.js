@@ -24,7 +24,7 @@ export function pose(s,position){
   for(let axis=0;axis<3;axis++)eye[axis]+=weight*offset[axis]
  }
  eye[2]=Math.max(focal/20,eye[2])
- if(position>1&&s.marker){
+ if(position>1){
   // Let the nib lead. Match its speed after it travels across the left third.
   const distance=(position-1)*s.length
   const lead=Math.max(0,960+1920*.16-s.left*19.2)/s.scale-(s.lineX-s.leftEdge)
@@ -45,8 +45,8 @@ export function project({eye:[x,y,z]},ratio,scale){
  return `matrix(${k/scale},0,0,${k/scale},${960*ratio-x*k},${540*ratio-y*k})`
 }
 
-export function knots(path,marker=false){
- return [...new Set([0,.5,1,...(marker?[1.5,2]:[]),...path.map(edit=>edit.at).filter(t=>marker||t<=1)])].sort((a,b)=>a-b)
+export function knots(path,includeDraw=false){
+ return [...new Set([0,.5,1,...(includeDraw?[1.5,2]:[]),...path.map(edit=>edit.at).filter(t=>includeDraw||t<=1)])].sort((a,b)=>a-b)
 }
 
 // Inverting easing or using the scrubber can land just beside a knot.
