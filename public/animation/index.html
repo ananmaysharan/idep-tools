@@ -8,7 +8,7 @@
 <header class="tools"><a href="/">Sticker generator</a><a href="/animation/" aria-current="page">Animation Lab</a></header>
 <main>
  <section class="stage">
-  <div class="row title"><h1><a href="./">Side to side</a><a href="?mode=text">Text morph</a><a href="?mode=zoom">Zoom</a></h1><span class="dimensions"><input form="controls" id="width" type="number" aria-label="Canvas width" min="64" max="3840" step="2" value="1920"> × <input form="controls" id="height" type="number" aria-label="Canvas height" min="64" max="3840" step="2" value="1080"> px</span></div>
+  <div class="row title"><h1><a href="./">Side to side</a><a href="?mode=text">Text morph</a><a href="?mode=zoom">Zoom</a><a href="?mode=lines">Lines</a><a href="?mode=cone">Cone</a><a href="?mode=line-zoom">Line zoom</a><a href="?mode=long-cone">Long cone</a><a href="?mode=dots">Dots</a></h1><span class="dimensions"><input form="controls" id="width" type="number" aria-label="Canvas width" min="64" max="3840" step="2" value="1920"> × <input form="controls" id="height" type="number" aria-label="Canvas height" min="64" max="3840" step="2" value="1080"> px</span></div>
   <div class="preview"><canvas width="1920" height="1080" aria-label="Ball moving from side to side"></canvas></div>
   <div class="transport">
    <button id="play" aria-label="Pause"><svg viewBox="0 0 20 20"><path d="M5 3h3v14H5zm7 0h3v14h-3z"/></svg></button>
@@ -99,7 +99,14 @@ Demonstrate</textarea></label>
 </dialog>
 <script type="module">
 const mode=new URLSearchParams(location.search).get('mode')
-if(mode==='zoom'){
+if(['lines','cone','line-zoom','long-cone','dots'].includes(mode)){
+ document.body.classList.add('lineMode')
+ document.querySelectorAll('.ballOnly,.textOnly,.dimensions,.frame,#fileError,dialog').forEach(el=>el.remove())
+ if(mode==='line-zoom')await import('./line-zoom.js')
+ else if(mode==='dots')await import('./dots.js')
+ else if(mode==='cone'||mode==='long-cone')await import('./cone.js')
+ else await import('./lines.js')
+}else if(mode==='zoom'){
  document.body.classList.add('zoomMode')
  document.querySelectorAll('.ballOnly,.textOnly,.dimensions,.frame,#fileError,dialog').forEach(el=>el.remove())
  await import('./zoom.js')

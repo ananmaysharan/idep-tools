@@ -1,4 +1,22 @@
-import {background,draw} from './motion.js'
+import {linePalette} from './line-palette.js'
+import {background,draw as ballDraw} from './motion.js'
+async function renderer(ctx,s){
+ if(s.longCone){
+  const {extensionRenderer}=await import('./dots-render.js')
+  return extensionRenderer(ctx,s)
+ }
+ if(s.lineZoom){
+  const {zoomRenderer}=await import('./line-zoom-render.js')
+  return zoomRenderer(ctx,s)
+ }
+ if(s.outline){
+  const {coneRenderer}=await import('./cone-render.js')
+  return coneRenderer(ctx,s)
+ }
+ if(!s.lines)return ballDraw
+ const {lineRenderer}=await import('./line-ink.js')
+ return lineRenderer(ctx,s)
+}
 function report(i,n){
  if(i%4===0)postMessage({percent:Math.floor(i*100/n)})
 }
@@ -20,8 +38,9 @@ async function video(s){
  const target=new ArrayBufferTarget()
  const muxer=new Muxer({target,video:{codec:'avc',width,height,frameRate:fps},fastStart:'in-memory'})
  const canvas=new OffscreenCanvas(width,height)
- const ctx=canvas.getContext('2d',{alpha:false})
+ const ctx=canvas.getContext('2d',{alpha:!!s.lineZoom})
  ctx.scale(scale,scale)
+ const draw=await renderer(ctx,s)
  let failure
  const encoder=new VideoEncoder({
   output:(chunk,meta)=>muxer.addVideoChunk(chunk,meta),
@@ -52,6 +71,7 @@ async function gif(s){
  const encoder=GIFEncoder()
  const ticks=i=>Math.round(i*100/fps)
  const ctx=new OffscreenCanvas(width,height).getContext('2d',{willReadFrequently:true})
+ const draw=await renderer(ctx,s)
  // Keep the slide palette stable. Reserve a color ramp for the moving ball.
  let slideColors=[]
  if(s.frame){
@@ -60,7 +80,8 @@ async function gif(s){
  }
  const threshold=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5]
  const a=rgb(s.bg),b=rgb(s.ball),steps=255-slideColors.length
- const palette=slideColors.concat(Array.from({length:steps+1},(_,k)=>
+ const pens=s.lines?linePalette([...s.lines,...[s.outline,s.longCone].filter(Boolean),...(s.shots?.dots??[])]):null
+ const palette=pens?pens.palette:slideColors.concat(Array.from({length:steps+1},(_,k)=>
   a.map((v,j)=>Math.round(v+(b[j]-v)*k/steps))))
  for(let i=0;i<n;i++){
   draw(ctx,s,i/n)
@@ -72,8 +93,14 @@ async function gif(s){
    for(let y=0;y<height;y++){
     for(let x=0,j=y*width;x<width;x++,j++){
      const alpha=rgba[j*4+3]
-     if(alpha>0&&alpha>8+16*threshold[(y%4)*4+x%4])pixels[j]=255
+     if(alpha>0&&alpha>8+16*threshold[(y%4)*4+x%4])pixels[j]=pens?pens.nearest(rgba[j*4],rgba[j*4+1],rgba[j*4+2]):255
     }
+   }
+  }else if(s.lines){
+   pixels=new Uint8Array(width*height)
+   for(let j=0;j<pixels.length;j++){
+    const p=j*4
+    if((rgba[p]&rgba[p+1]&rgba[p+2])!==255)pixels[j]=pens.nearest(rgba[p],rgba[p+1],rgba[p+2])
    }
   }else pixels=applyPalette(rgba,palette)
   encoder.writeFrame(pixels,width,height,{palette:i===0?palette:null,delay:10*(ticks(i+1)-ticks(i)),repeat:0,

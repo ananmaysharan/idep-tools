@@ -4,3 +4,7 @@
 !.dev.vars.example
 .env*
 !.env.example
+
+# Local workshop previews
+/preview/Line-Workshop.html
+/preview/Lines.mp4
