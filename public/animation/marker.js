@@ -9,7 +9,9 @@ function noise(x,seed=0){
  return hash(n)+(hash(n+1)-hash(n))*t*t*(3-2*t)
 }
 export const strokeDefaults={
- pressure:72,bend:50,taper:85,dryness:72,split:78,roughness:65,grain:64
+ pressure:72,bend:50,taper:85,dryness:72,split:78,roughness:65,grain:64,
+ // How far a hand-drawn circle strays from round (Zoom only).
+ wobble:50
 }
 
 // One wrist sweep, with a shallow bow and a small correction as the hand
@@ -51,11 +53,15 @@ function smooth(v){
  const t=clamp(v)
  return t*t*(3-2*t)
 }
-export function nibRadius(x,length,width,{pressure,taper}=strokeDefaults){
+// Given the distances where the pen slows (Zoom's circle), ink also pools: a
+// broad, light swell across each slow stretch, a narrow pool where it is
+// slowest, and a fuller touchdown dot. Without them the nib is unchanged.
+export function nibRadius(x,length,width,{pressure,taper}=strokeDefaults,stops){
  const t=clamp(x/length)
  const lift=smooth((t-.9)/.1)
  const variation=.25*noise(x/97,3)+.07*noise(x/25,5)+.025*noise(x/7,7)
- return width*.5*(1+variation*pressure/100)*(1-.96*taper/100*lift)
+ const pool=stops?.14*Math.exp(-((x/5)**2))+stops.reduce((sum,d)=>sum+.07*Math.exp(-(((x-d)/55)**2))+.1*Math.exp(-(((x-d)/4)**2)),0):0
+ return width*.5*(1+variation*pressure/100)*(1-.96*taper/100*lift)*(1+pool)
 }
 
 // Deterministic flecks in the ink. Adjacent texels share a grain, so
@@ -98,8 +104,8 @@ export function markerImage(length,width,style=strokeDefaults){
 }
 // Sample the same felt tip across a straight strip or along a moving
 // normal. Each column shares its pressure, split and edge noise.
-export function markerColumn(x,length,width,style=strokeDefaults){
- const t=clamp(x/length),radius=nibRadius(x,length,width,style)
+export function markerColumn(x,length,width,style=strokeDefaults,stops){
+ const t=clamp(x/length),radius=nibRadius(x,length,width,style,stops)
  const dry=style.dryness/100,rough=style.roughness/100,grain=style.grain/100
   const lift=smooth((t-.9)/.1)
   // Local breaks along the grain of the nib, with ink pooled at touchdown.
@@ -131,4 +137,161 @@ export function markerColumn(x,length,width,style=strokeDefaults){
    const alpha=255*smooth(bleed*3+.25)*(1-gap)*(1-pits*.94)
    return (Math.round(alpha)<<8)|Math.round(ink)
   }}
+}
+
+// Bake the stroke along its path into short tiles, each owning one stretch
+// of the stroke. Where the line crosses itself, each tile still holds only
+// its own ink, so revealing a later stretch never uncovers ink early.
+const res=6,tileLength=48,step=2
+let baked
+export function bakeCircle(path,width,style,stops){
+ const first=path.at(0),last=path.at(path.length)
+ const key=[path.length,first.x,first.y,last.x,last.y,width,...Object.keys(strokeDefaults).map(k=>style[k]),...stops].join('/')
+ if(baked?.key===key)return baked
+ const length=path.length,reach=width+4
+ const columns=new Map()
+ const tiles=[]
+ for(let from=-reach;from<length+reach;from+=tileLength){
+  const to=Math.min(length+reach,from+tileLength)
+  let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity
+  for(let d=from;d<=to;d+=2){
+   const p=path.at(d)
+   x0=Math.min(x0,p.x);y0=Math.min(y0,p.y);x1=Math.max(x1,p.x);y1=Math.max(y1,p.y)
+  }
+  const gx=Math.floor((x0-reach)*res),gy=Math.floor((y0-reach)*res)
+  const w=Math.ceil((x1+reach)*res)-gx,h=Math.ceil((y1+reach)*res)-gy
+  // Nearest point on this stretch, and a little either side so texels at a
+  // tile boundary go to whichever tile is truly nearest.
+  const best=new Float32Array(w*h).fill(Infinity),along=new Float32Array(w*h),across=new Float32Array(w*h)
+  for(let d=from-reach;d<to+reach;d+=step){
+   const p=path.at(d),q=path.at(d+step)
+   const vx=q.x-p.x,vy=q.y-p.y,l2=vx*vx+vy*vy||1,len=Math.sqrt(l2)
+   const i0=Math.max(0,Math.floor((Math.min(p.x,q.x)-reach)*res)-gx),i1=Math.min(w-1,Math.ceil((Math.max(p.x,q.x)+reach)*res)-gx)
+   const j0=Math.max(0,Math.floor((Math.min(p.y,q.y)-reach)*res)-gy),j1=Math.min(h-1,Math.ceil((Math.max(p.y,q.y)+reach)*res)-gy)
+   for(let j=j0;j<=j1;j++){
+    const Y=(gy+j+.5)/res
+    for(let i=i0;i<=i1;i++){
+     const X=(gx+i+.5)/res
+     const t=Math.max(0,Math.min(1,((X-p.x)*vx+(Y-p.y)*vy)/l2))
+     const ex=X-p.x-vx*t,ey=Y-p.y-vy*t,e=Math.hypot(ex,ey)
+     const k=j*w+i
+     if(e<best[k]){best[k]=e;along[k]=d+t*len;across[k]=Math.sign(vx*ey-vy*ex)*e}
+    }
+   }
+  }
+  const canvas=document.createElement('canvas')
+  canvas.width=w;canvas.height=h
+  const ctx=canvas.getContext('2d')
+  const image=ctx.createImageData(w,h)
+  for(let k=0;k<w*h;k++){
+   const d=along[k]
+   if(best[k]>reach||d<from||d>=to)continue
+   const q=Math.round(d*res)
+   let c=columns.get(q)
+   if(!c){c=markerColumn(q/res,length,width,style,stops);columns.set(q,c)}
+   const i=k%w,j=(k-i)/w
+   const pixel=c.sample(across[k],gx+i,gy+j)
+   if(!pixel)continue
+   const shade=pixel&255,o=k*4
+   image.data[o]=shade;image.data[o+1]=shade-3;image.data[o+2]=shade+2;image.data[o+3]=pixel>>8
+  }
+  ctx.putImageData(image,0,0)
+  tiles.push({canvas,from,to,x:gx/res,y:gy/res,w:w/res,h:h/res})
+ }
+ baked={key,tiles}
+ return baked
+}
+
+// A felt nib is a domed bundle of fibres held at a tilt, so it meets the
+// paper in an oval that keeps its angle on the page as the stroke turns,
+// with a ragged rim where fibres catch the tooth. The rim shifts slowly
+// with distance, never from frame to frame, so the leading edge reads as
+// ink rather than a stencil.
+const tilt=-.6
+function footprint(ctx,x,y,r,d){
+ const points=[]
+ for(let i=0;i<56;i++){
+  const a=i/56*2*Math.PI
+  const rim=1+.07*Math.sin(3*a+d/37+1.1)+.045*Math.sin(7*a-d/23+.4)+.03*Math.sin(13*a+d/11+2.3)
+  const u=1.22*r*rim*Math.cos(a),v=.86*r*rim*Math.sin(a)
+  points.push([x+u*Math.cos(tilt)-v*Math.sin(tilt),y+u*Math.sin(tilt)+v*Math.cos(tilt)])
+ }
+ // Same winding as the rest of the clip, so the two shapes add up.
+ const area=points.reduce((sum,[ax,ay],i)=>{const [bx,by]=points[(i+1)%points.length];return sum+(ax-x)*(by-y)-(bx-x)*(ay-y)},0)
+ if(area<0)points.reverse()
+ points.forEach(([px,py],i)=>i?ctx.lineTo(px,py):ctx.moveTo(px,py))
+ ctx.closePath()
+}
+
+// Add a closed shape to the current path, wound the same way as every other
+// shape in the clip so overlapping shapes add up instead of cancelling.
+function polygon(ctx,points){
+ const area=points.reduce((sum,[ax,ay],i)=>{const [bx,by]=points[(i+1)%points.length];return sum+ax*by-bx*ay},0)
+ const ordered=area>0?points:[...points].reverse()
+ ordered.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y))
+ ctx.closePath()
+}
+
+// Draw the revealed stroke for each shutter sample. Samples add up with
+// equal weight, like the lettering, so moving ink blurs the same way.
+export function inkLayer(parent){
+ const canvas=parent.appendChild(document.createElement('canvas'))
+ const ctx=canvas.getContext('2d')
+ let still
+ return (s,path,stroke,samples,ratio,focal)=>{
+  const w=Math.min(4096,Math.round(1920*ratio*Math.max(2,devicePixelRatio)))
+  const key=samples.map(({tip,view})=>[tip,...view.frame].join(',')).join('/')+'|'+w+'|'+stroke.key
+  if(key===still)return
+  still=key
+  if(canvas.width!==w){
+   canvas.width=w
+   canvas.height=Math.round(w*9/16)
+  }
+  ctx.setTransform(1,0,0,1,0,0)
+  ctx.globalCompositeOperation='source-over'
+  ctx.clearRect(0,0,canvas.width,canvas.height)
+  ctx.globalCompositeOperation='lighter'
+  ctx.imageSmoothingQuality='high'
+  for(const {tip,view,grow=1} of samples){
+   if(tip<=-s.thickness||grow<=0)continue
+   const [x,y,z]=view.frame
+   const k=w/1920*focal/z
+   ctx.setTransform(k,0,0,k,w/2-x*k,canvas.height/2-y*k)
+   ctx.globalAlpha=1/samples.length
+   const p=path.at(tip)
+   const r=nibRadius(tip,path.length,s.thickness,s,s.stopLengths)+.15
+   const o=path.at(0)
+   const r0=nibRadius(0,path.length,s.thickness,s,s.stopLengths)+.15
+   for(const tile of stroke.tiles){
+    if(tile.from>=tip+r)break
+    // The stretch holding the start keeps the dot's own shape as the line's
+    // first end, so the line grows out of the dot without the baked round
+    // cap appearing around it.
+    const start=tile.from<0
+    const whole=tile.to<=tip-r||tip>=path.length+s.thickness
+    // At touchdown the ink soaks out from the nib, and keeps spreading as
+    // the line pulls away, so the dot and the line are one motion.
+    if(whole&&!start&&grow>=1){
+     ctx.drawImage(tile.canvas,tile.x,tile.y,tile.w,tile.h)
+     continue
+    }
+    ctx.save()
+    ctx.beginPath()
+    const big=tileLength*4
+    if(start&&whole)polygon(ctx,[[o.x-o.ty*big,o.y+o.tx*big],[o.x-o.ty*big+o.tx*big,o.y+o.tx*big+o.ty*big],[o.x+o.ty*big+o.tx*big,o.y-o.tx*big+o.ty*big],[o.x+o.ty*big,o.y-o.tx*big]])
+    else if(start){
+     // Between the dot and the nib. While the dot is still spreading, keep
+     // this no wider than the dot so no sliver of stroke shows beside it.
+     const span=grow<1?Math.min(r,r0)*grow:big
+     polygon(ctx,[[o.x-o.ty*span,o.y+o.tx*span],[p.x-p.ty*span,p.y+p.tx*span],[p.x+p.ty*span,p.y-p.tx*span],[o.x+o.ty*span,o.y-o.tx*span]])
+    }
+    else polygon(ctx,[[p.x-p.ty*big,p.y+p.tx*big],[p.x-p.ty*big-p.tx*big,p.y+p.tx*big-p.ty*big],[p.x+p.ty*big-p.tx*big,p.y-p.tx*big-p.ty*big],[p.x+p.ty*big,p.y-p.tx*big]])
+    if(start)footprint(ctx,o.x,o.y,r0*grow,0)
+    if(!whole)footprint(ctx,p.x,p.y,r*grow,tip)
+    ctx.clip()
+    ctx.drawImage(tile.canvas,tile.x,tile.y,tile.w,tile.h)
+    ctx.restore()
+   }
+  }
+ }
 }

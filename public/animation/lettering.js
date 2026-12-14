@@ -1,58 +1,91 @@
 import {focal} from './camera.js'
 
-// Rasterize the editable type once at high resolution. Re-laying out live
+// Rasterize each piece of type once at high resolution. Re-laying out live
 // glyphs at every camera scale can snap the baseline to whole device pixels.
 export function lettering(parent){
  const canvas=parent.appendChild(document.createElement('canvas'))
  const ctx=canvas.getContext('2d')
- const source=document.createElement('canvas')
- const type=source.getContext('2d')
- let cached,res,dirty,width,still
- function prepare(s){
-  const key=[s.word,s.size,s.scale].join('|')
-  if(key===cached)return width
-  cached=key
-  still=null
-  res=Math.max(8,Math.ceil(s.scale*2))
-  function setFont(){
-   type.font='500 '+s.size*res+'px Areal, Arial'
-   type.letterSpacing=-s.size*res*.02+'px'
-  }
-  setFont()
-  width=type.measureText(s.word).width/res
-  // Cap the texture for very long words.
-  res=Math.max(1,Math.min(res,Math.floor(15000/(width+s.size)),Math.floor(Math.sqrt(14000000/((width+s.size)*s.size*1.6)))))
-  source.width=Math.ceil((width+s.size)*res)
-  source.height=Math.ceil(s.size*1.6*res)
-  setFont()
-  type.fillText(s.word,s.size*.5*res,s.size*1.14*res)
-  return width
+ const measurer=document.createElement('canvas').getContext('2d')
+ const sprites=new Map()
+ let res=8,dirty,still
+ const font=(weight,size,scale)=>weight+' '+size*scale+'px Areal, Arial'
+ function measure(text,weight,size,tracking){
+  measurer.font=font(weight,size,1)
+  measurer.letterSpacing=size*tracking+'px'
+  return measurer.measureText(text).width
  }
- function draw(s,views,ratio){
+ // The sprite's left padding is half the size, and its baseline sits 0.34
+ // of the size below the item's centre line.
+ function sprite({text,weight,size,tracking,color='#000'}){
+  const key=[text,weight,size,tracking,color,res].join('|')
+  let made=sprites.get(key)
+  if(made)return made
+  const width=measure(text,weight,size,tracking)
+  const scale=Math.max(1,Math.min(res,Math.floor(15000/(width+size)),Math.floor(Math.sqrt(14000000/((width+size)*size*1.6)))))
+  const source=document.createElement('canvas')
+  source.width=Math.ceil((width+size)*scale)
+  source.height=Math.ceil(size*1.6*scale)
+  const type=source.getContext('2d')
+  type.font=font(weight,size,scale)
+  type.letterSpacing=size*scale*tracking+'px'
+  type.fillStyle=color
+  type.fillText(text,size*.5*scale,size*1.14*scale)
+  made={source,width,scale}
+  sprites.set(key,made)
+  return made
+ }
+ function prepare(s){
+  const next=Math.max(8,Math.ceil(s.scale*2))
+  if(next!==res){res=next;sprites.clear();still=null}
+  return measure(s.word,500,s.size,-.02)
+ }
+ function draw(items,views,ratio){
   const w=Math.min(4096,Math.round(1920*ratio*Math.max(2,devicePixelRatio)))
-  const key=views.length===1?[w,s.leftEdge,s.centerY,...views[0].eye].join('/'):null
-  if(key&&key===still)return
+  const key=[w,JSON.stringify(items),...views.map(v=>v.frame.join(','))].join('/')
+  if(key===still)return
   still=key
   if(w!==canvas.width||canvas.height!==Math.round(w*9/16)){
    canvas.width=w
    canvas.height=Math.round(w*9/16)
-   ctx.imageSmoothingQuality='medium'
-   ctx.globalCompositeOperation='lighter'
+   dirty=null
   }
+  ctx.globalCompositeOperation='source-over'
+  ctx.filter='none'
   if(dirty)ctx.clearRect(...dirty)
+  ctx.imageSmoothingQuality='medium'
+  ctx.globalCompositeOperation='lighter'
   let l=w,r=0,top=canvas.height,bottom=0
-  ctx.globalAlpha=1/views.length
-  for(const {eye:[x,y,z]} of views){
+  for(const {frame:[x,y,z]} of views){
    const k=w/1920*focal/z
-   const dx=w/2+(s.leftEdge-s.size*.5-x)*k
-   const dy=canvas.height/2+(s.centerY-s.size*.8-y)*k
-   const width=source.width*k/res,height=source.height*k/res
-   if(dx+width<0||dx>w||dy+height<0||dy>canvas.height)continue
-   ctx.drawImage(source,dx,dy,width,height)
-   l=Math.min(l,dx);r=Math.max(r,dx+width)
-   top=Math.min(top,dy);bottom=Math.max(bottom,dy+height)
+   for(const item of items){
+    if(item.alpha<=0)continue
+    const {source,width,scale}=sprite(item)
+    const left=item.align==='center'?item.x-width/2:item.x
+    const dx=w/2+(left-item.size*.5-x)*k
+    const dy=canvas.height/2+(item.y+(item.dy||0)-item.size*.8-y)*k
+    const sw=source.width*k/scale,sh=source.height*k/scale
+    if(dx+sw<0||dx>w||dy+sh<0||dy>canvas.height)continue
+    ctx.globalAlpha=item.alpha/views.length
+    ctx.filter=item.blur?'blur('+item.blur*k+'px)':'none'
+    // Optional mask to a band of the slide, and a vertical squash about the
+    // item's centre line for words rolling over.
+    if(item.clip){
+     ctx.save()
+     ctx.beginPath()
+     ctx.rect(0,canvas.height/2+(item.clip[0]-y)*k,w,(item.clip[1]-item.clip[0])*k)
+     ctx.clip()
+    }
+    const squash=item.scaleY??1
+    const middle=canvas.height/2+(item.y+(item.dy||0)-y)*k
+    ctx.drawImage(source,dx,middle+(dy-middle)*squash,sw,sh*squash)
+    if(item.clip)ctx.restore()
+    const spread=item.blur?item.blur*k*3:0
+    l=Math.min(l,dx-spread);r=Math.max(r,dx+sw+spread)
+    top=Math.min(top,dy-spread);bottom=Math.max(bottom,dy+sh+spread)
+   }
   }
+  ctx.filter='none'
   dirty=r>l?[Math.floor(l)-1,Math.floor(top)-1,Math.ceil(r-l)+3,Math.ceil(bottom-top)+3]:null
  }
- return {prepare,draw}
+ return {prepare,measure,draw}
 }

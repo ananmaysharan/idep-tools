@@ -1,4 +1,4 @@
-import {defaults} from './blocks.js'
+import {defaults,textStoreKey,savedText} from './blocks.js'
 import {TextMorph} from './vendor/torph.mjs'
 import {mask} from './vendor/torph-mask.mjs'
 import {roll} from './vendor/torph-roll.mjs'
@@ -51,6 +51,7 @@ for(const pill of pills)pill.onclick=()=>{
  if(effects.has(key))effects.delete(key)
  else effects.add(key)
  redraw()
+ save()
  if(playing)advance()
 }
 const fields=['fontSize','leading','tracking','hold','morph','blurPx']
@@ -74,6 +75,7 @@ $('speed').oninput=()=>{
  syncSpeed()
  setRate()
  if(playing)schedule(remaining)
+ save()
 }
 $('speedValue').oninput=()=>{
  const field=$('speedValue')
@@ -160,12 +162,13 @@ function redraw(restart=false){
  schedule()
 }
 $('block').onchange=()=>select(+$('block').value)
-$('heading').oninput=()=>{data[selected].heading=$('heading').value;title(selected)}
+$('heading').oninput=()=>{data[selected].heading=$('heading').value;title(selected);save()}
 $('words').oninput=()=>{
  data[selected].words=$('words').value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean)
  blocks[selected].index=0
  mount(selected)
  schedule()
+ save()
 }
 for(const id of fields){
  const input=$(id)
@@ -173,6 +176,7 @@ for(const id of fields){
  input.onchange=()=>{
   if(!input.reportValidity()){input.value=input.defaultValue}
   redraw()
+  save()
  }
 }
 $('pause').onclick=()=>{playing=!playing;schedule()}
@@ -184,7 +188,23 @@ $('solo').onclick=()=>{
  redraw()
 }
 $('controls').onsubmit=e=>e.preventDefault()
-$('controls').onreset=()=>setTimeout(()=>{effects=defaultEffects();data=fresh();select(0);redraw(true)},0)
+$('controls').onreset=()=>setTimeout(()=>{
+ try{localStorage.removeItem(textStoreKey)}catch{}
+ effects=defaultEffects();data=fresh();select(0);redraw(true)
+},0)
+// Keep everything across reloads; the Zoom shot reads the blocks too.
+function save(){
+ try{localStorage.setItem(textStoreKey,params())}catch{}
+}
+function restore(){
+ const p=savedText()
+ if(!p)return
+ if(Array.isArray(p.blocks)&&p.blocks.length===blocks.length&&p.blocks.every(b=>typeof b?.heading==='string'&&Array.isArray(b.words)))
+  data=p.blocks.map(({heading,words})=>({heading,words:words.filter(w=>typeof w==='string')}))
+ if(Array.isArray(p.effects))effects=new Set(p.effects.filter(key=>pills.some(b=>b.dataset.effect===key)))
+ for(const id of fields)if(Number.isFinite(p[id]))$(id).value=p[id]
+ if(Number.isFinite(p.speed))$('speed').value=p.speed
+}
 function params(){
  return JSON.stringify({animation:'Text morph',effects:[...effects],speed,blocks:data,...Object.fromEntries(fields.map(k=>[k,+$(k).value]))},null,2)
 }
@@ -227,9 +247,12 @@ $('apply').onclick=()=>{
   data=next.map(({heading,words})=>({heading,words}))
   select(selected)
   redraw(true)
+  save()
   dialog.close()
  }catch(e){$('jsonError').textContent=e.message}
 }
+restore()
+syncSpeed()
 select(0)
 await document.fonts.load('400 36px Areal').catch(()=>{})
 redraw(true)

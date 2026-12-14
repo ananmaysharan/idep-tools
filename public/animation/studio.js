@@ -1,9 +1,16 @@
-import {baseline} from './marker.js'
-import {pose,footprint,knots,snapTime} from './camera.js'
+import {pose,footprint,knots,snapTime,focal} from './camera.js'
 
 const clamp=(v,min,max)=>Math.max(min,Math.min(max,v))
-const home=()=>({az:.52,el:.45,zoom:1,x:0,y:0})
+const home=()=>({az:0,el:.23,zoom:1,x:0,y:0})
 const orange='#ed5400'
+
+// Invert the editor projection in the vertical plane through the picked point.
+// Ease out the horizontal response when the plane turns edge-on.
+export function dragInPlane([x,y,z],dx,dy,{k,ca,sa,se,ce},heightOnly=false){
+ const step=heightOnly?0:dx/k*ca/Math.max(.25**2,ca*ca)
+ const rise=(se*sa*step-dy/k)/Math.max(.25,ce)
+ return [x+step,y,clamp(z+rise,73,5000)]
+}
 
 // Orthographic editor camera. Its orbit never changes the shot camera.
 export function studio(root,{seek,change,checkpoint,repaint}){
@@ -25,7 +32,9 @@ export function studio(root,{seek,change,checkpoint,repaint}){
    canvas.height=Math.round(h*dpr)
   }
   ctx.setTransform(dpr,0,0,dpr,0,0)
-  const k=w*.00028*orbit.zoom
+  // Leave room for the highest point and its height handle.
+  const peak=focal
+  const k=w*Math.min(.00028,.255/(peak-495))*orbit.zoom
   const ca=Math.cos(orbit.az),sa=Math.sin(orbit.az),se=Math.sin(orbit.el),ce=Math.cos(orbit.el)
   function screen([x,y,z]){
    x-=960;y-=540;z-=495
@@ -49,17 +58,28 @@ export function studio(root,{seek,change,checkpoint,repaint}){
   ctx.font='500 '+s.size+'px Areal, Arial'
   ctx.fillStyle='#111'
   ctx.fillText(s.word,s.leftEdge,s.centerY+s.size*.34)
-  if(t>1){
-   ctx.beginPath()
-   for(let x=0;x<=(t-1)*s.length;x+=2)ctx.lineTo(s.lineX+x,s.centerY+baseline(x,s.length,s))
-   ctx.strokeStyle='#222';ctx.lineWidth=s.thickness;ctx.stroke()
+  if(s.circle){
+   // The five blocks, and the circle as far as the pen has drawn it.
+   ctx.textAlign='center'
+   for(const b of s.circle.blocks){
+    ctx.font='700 36px Areal, Arial'
+    ctx.fillText(b.heading,b.x,b.y-b.line/2+12)
+   }
+   ctx.textAlign='start'
+   const tip=t>1?s.plan.pen(Math.min(1,t-1)*(s.drawSpan??s.drawTime)):0
+   if(tip>0){
+    ctx.beginPath()
+    for(let d=0;d<=tip;d+=4){const p=s.circle.at(d);ctx.lineTo(p.x,p.y)}
+    ctx.strokeStyle='#222';ctx.lineWidth=s.thickness;ctx.stroke()
+   }
   }
   ctx.restore()
   const corners=footprint(view)
   path(corners,orange,1,'#ff6b0b0f')
   for(const point of corners)path([view.eye,point],'#ec530066')
   const times=knots(s.path,true)
-  const curve=Array.from({length:401},(_,i)=>pose(s,i/200).eye)
+  const first=times[0]
+  const curve=Array.from({length:601-first*200},(_,i)=>pose(s,first+i/200).eye)
   path(curve,'#242420',2)
   const nodes=times.map(at=>({at,xy:screen(pose(s,at).eye)}))
   const active=screen(view.eye)
@@ -73,14 +93,14 @@ export function studio(root,{seek,change,checkpoint,repaint}){
   for(const node of nodes)dot(node.xy,5,'white','#242420')
   const [tx,ty]=tip
   ctx.beginPath()
-  ctx.moveTo(...active);ctx.lineTo(tx,ty)
+  ctx.moveTo(...active);ctx.lineTo(tx,active[1]);ctx.lineTo(tx,ty)
   ctx.lineTo(tx-5,ty-7*direction);ctx.moveTo(tx,ty);ctx.lineTo(tx+5,ty-7*direction)
   ctx.strokeStyle=orange;ctx.lineWidth=2;ctx.stroke()
   dot(active,7,orange,'white')
   fields.forEach((field,i)=>{
    if(document.activeElement!==field)field.value=Math.round(view.eye[i])
   })
-  frame={k,ca,sa,se,ce,w,h,nodes,curve:curve.map(screen),active,tip,direction,t,view,s}
+  frame={k,ca,sa,se,ce,w,h,nodes,first,curve:curve.map(screen),active,tip,direction,t,view,s}
  }
  function hit(x,y){
   const {active,tip,nodes,curve,t}=frame
@@ -90,7 +110,7 @@ export function studio(root,{seek,change,checkpoint,repaint}){
   if(d(nearest.xy)<11)return {mode:'point',at:nearest.at}
   if(d(active)<11)return {mode:'point',at:t}
   const index=curve.reduce((best,p,i)=>d(p)<d(curve[best])?i:best,0)
-  if(d(curve[index])<9)return {mode:'point',at:index/200}
+  if(d(curve[index])<9)return {mode:'point',at:frame.first+index/200}
   return {mode:'orbit'}
  }
  canvas.oncontextmenu=e=>e.preventDefault()
@@ -119,7 +139,6 @@ export function studio(root,{seek,change,checkpoint,repaint}){
   }
   if(e.pointerId!==drag.id)return
   const dx=x-drag.x,dy=y-drag.y
-  const {k,ca,sa,se,ce}=frame
   const {initial}=drag
   if(drag.mode==='orbit'){
    orbit.az=initial.az+dx*.009
@@ -132,14 +151,7 @@ export function studio(root,{seek,change,checkpoint,repaint}){
     checkpoint()
     drag.moved=true
    }
-   const target=drag.eye.slice()
-   if(drag.mode==='height')target[2]=clamp(target[2]-dy/(k*ce),73,5000)
-   else{
-    // Invert the projection onto the horizontal plane at this knot's height.
-    target[0]+=(ca*dx+sa*dy/se)/k
-    target[1]+=(-sa*dx+ca*dy/se)/k
-   }
-   change(drag.at,target)
+   change(drag.at,dragInPlane(drag.eye,dx,dy,frame,drag.mode==='height'))
    return
   }
   repaint()
