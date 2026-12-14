@@ -5,10 +5,11 @@ import {longKey,readLong,longDrawing} from './long-cone.js'
 import {coneGeometry} from './line-path.js'
 import {runtime} from './cone-render.js'
 import {sliders,transport,exportPanel} from './sequence-ui.js'
-import {renderDownload} from './line-export.js'
+import {download,renderDownload} from './line-export.js'
+import {keys,sequenceSettings} from './sequence-settings.js'
 import {dotDrawing,dotDefaults,validShots,newDot,maxDots,flights,shotTime,place,target,flightFields,dotFields} from './dots-render.js'
 
-const key='idep.dotFlights.v1'
+const key=keys.dots
 const $=id=>document.getElementById(id)
 const canvas=document.querySelector('.preview canvas'),ctx=canvas.getContext('2d')
 const form=$('controls')
@@ -30,12 +31,22 @@ form.innerHTML=`
   <div class="row"><h2>All flights</h2><label class="check"><input id="repeat" type="checkbox" checked>Loop</label></div>
   ${sliders(flightFields)}
  </section>
+ <section>
+  <div class="row"><h2>Sequence settings</h2><button id="saveSequence">Save JSON</button></div>
+  <details id="showSequence"><summary>View settings for all five tabs</summary><pre id="sequenceJson"></pre></details>
+ </section>
  ${exportPanel}`
 form.querySelectorAll('button').forEach(b=>b.type='button')
 form.onsubmit=e=>e.preventDefault()
 
 let scene,o,base,s,tracks,total,draw,editing,index=0
 const history=[]
+const sequenceJson=()=>JSON.stringify(sequenceSettings(scene,o,s),null,2)+'\n'
+$('saveSequence').onclick=()=>download(new Blob([sequenceJson()],{type:'application/json'}),'animation-sequence.json')
+function showSettings(){
+ if($('showSequence').open)$('sequenceJson').textContent=sequenceJson()
+}
+$('showSequence').ontoggle=showSettings
 const {pause,play,seek}=transport(()=>total,t=>{
  draw(t)
  $('sequenceTracks').style.setProperty('--pos',100*t/total+'%')
@@ -65,6 +76,7 @@ function checkpoint(){
  if(history.length>60)history.shift()
 }
 function sync(){
+ showSettings()
  const d=s.dots[index]
  $('selected').textContent='Dot '+(index+1)
  $('dotColor').value=d.color

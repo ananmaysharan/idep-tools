@@ -1,3 +1,4 @@
+import {keys} from './sequence-settings.js'
 import {origin} from './line-path.js'
 import {clamp} from './line-scene.js'
 import {readCone,stroke,timing} from './cone-scene.js'
@@ -5,7 +6,7 @@ import {runtime,drawOutline,prepareOutline} from './cone-render.js'
 import {readZoom} from './line-zoom-scene.js'
 import {framing,completedCone,cameraDrawing} from './line-zoom-render.js'
 
-export const longKey='idep.longCone.v1'
+export const longKey=keys.longCone
 export const longGeometry=[
  ['length','Length',1,2900,1,'px'],['radius','End radius',40,520,1,'px'],
  ['depth','Depth',10,85,1,'%'],['center','Base Y',54,1026,1,'px']

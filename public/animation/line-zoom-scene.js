@@ -1,6 +1,7 @@
+import {keys} from './sequence-settings.js'
 import {zoomDefaults} from './line-zoom-render.js'
 
-export const zoomKey='idep.lineZoom.v1'
+export const zoomKey=keys.lineZoom
 const framingFields=[['zoom','Zoom out',1,8,.05,'×'],['panX','Pan X',-960,960,1,'px'],['panY','Pan Y',-540,540,1,'px']]
 const blur=['blur','Motion blur',0,50,1,'ms']
 const phases=[['delay','Start',0,10,.05],['duration','Move',.25,30,.05],['hold','Hold',0,15,.05]]

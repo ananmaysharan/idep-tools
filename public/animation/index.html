@@ -99,13 +99,21 @@ Demonstrate</textarea></label>
 </dialog>
 <script type="module">
 const mode=new URLSearchParams(location.search).get('mode')
-if(['lines','cone','line-zoom','long-cone','dots'].includes(mode)){
+const sequence=['lines','cone','line-zoom','long-cone','dots']
+if(sequence.includes(mode)){
  document.body.classList.add('lineMode')
  document.querySelectorAll('.ballOnly,.textOnly,.dimensions,.frame,#fileError,dialog').forEach(el=>el.remove())
+ const {usingPreset,openPreset}=await import('./sequence-settings.js')
+ if(usingPreset)await openPreset()
  if(mode==='line-zoom')await import('./line-zoom.js')
  else if(mode==='dots')await import('./dots.js')
  else if(mode==='cone'||mode==='long-cone')await import('./cone.js')
  else await import('./lines.js')
+ if(usingPreset){
+  for(const link of document.querySelectorAll('h1 a')){
+   if(sequence.includes(new URL(link.href).searchParams.get('mode')))link.href+='&preset=neha'
+  }
+ }
 }else if(mode==='zoom'){
  document.body.classList.add('zoomMode')
  document.querySelectorAll('.ballOnly,.textOnly,.dimensions,.frame,#fileError,dialog').forEach(el=>el.remove())

@@ -354,3 +354,7 @@ h1 a{white-space:nowrap}
 .dotMode .bar{min-width:3px}
 .dotMode .foot{gap:14px}
 .dotMode #selected{font-size:15px}
+#sequenceJson{max-height:250px;overflow:auto;margin:6px 0 0;padding:10px;background:#f5f5f3;font:12px/1.45 monospace;letter-spacing:normal;user-select:text}
+.preset{padding:8px 10px;margin-bottom:12px;background:#f5f5f3;font-size:13px}
+.preset span{margin-right:auto}
+.preset button,.preset a{font-size:13px;color:var(--ink);white-space:nowrap;text-decoration:underline;min-height:24px}
