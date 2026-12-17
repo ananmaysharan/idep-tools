@@ -49,7 +49,7 @@ for(const b of circle.blocks){
 assert.equal(plan.pen(s.drawSpan),circle.length)
 // Each block gets exactly its pause on top of the travel time.
 assert.ok(Math.abs(plan.duration-s.drawSpan)<1e-6)
-for(const pause of [0,.5,3]){
+for(const pause of [0,.5,3,7.25,60]){
  const p=schedule(circle,s.drawTime,pause)
  assert.ok(Math.abs(p.duration-(s.drawTime+5*pause))<1e-6)
 }
@@ -102,11 +102,11 @@ assert.ok(Math.abs((c.x-b.x)-(b.x-a.x))<.5&&Math.abs((c.y-b.y)-(b.y-a.y))<.5)
 
 // Words change on a steady beat with the Text morph blur.
 // Text morph's settings drive the words: a 1.2 s hold and a 0.35 s morph by default.
-import {textSettings} from '../public/animation/blocks.js'
+import {textSettings,wordStyle} from '../public/animation/blocks.js'
 const style=textSettings()
 assert.ok(Math.abs(style.cycle-1.55)<1e-9&&style.size===36)
 const k=circle.order[0],t=printed[k]+style.cycle+.05
-const morphing=effects=>blockItems(circle,printed,t,{...style,effects}).filter(i=>i.weight<700&&i.x===circle.blocks[k].x)
+const morphing=effects=>blockItems(circle,printed,t,{...style,effects}).filter(i=>i.weight===wordStyle.weight&&i.x===circle.blocks[k].x)
 const blurred=morphing(['blur'])
 assert.equal(blurred.length,2)
 assert.ok(blurred.every(i=>i.blur>0&&i.dy!==0))
@@ -118,7 +118,7 @@ assert.ok(rolled.every(i=>i.scaleY<1))
 assert.equal(morphing([]).length,1,'no effect swaps the word at once')
 // Speed scales the beat, and a wider type makes wider blocks.
 const quick={...style,cycle:style.cycle/2}
-assert.ok(blockItems(circle,printed,printed[k]+quick.cycle+.05,quick).filter(i=>i.weight<700&&i.x===circle.blocks[k].x).length===2)
+assert.ok(blockItems(circle,printed,printed[k]+quick.cycle+.05,quick).filter(i=>i.weight===wordStyle.weight&&i.x===circle.blocks[k].x).length===2)
 const big=circlePath({...s,text:{...style,size:48}},measure)
 assert.ok(big.blocks[0].width>circle.blocks[0].width&&big.blocks[0].height>circle.blocks[0].height)
 
@@ -226,7 +226,7 @@ for(const shape of [circle,loop]){
   assert.ok(b.x-b.width/2>v.x-v.w&&b.x+b.width/2<v.x+v.w&&b.y-b.height/2>v.y-v.h&&b.y+b.height/2<v.y+v.h,b.heading+' not framed at its cue')
   assert.ok(speed(cues[k])<top*.4,b.heading+' cue while the pen is fast')
   for(let t=printed3[k];t<cues[k];t+=.05){
-   const words=blockItems(loop,printed3,t,style,cues).filter(i=>i.weight<700&&i.x===b.x)
+   const words=blockItems(loop,printed3,t,style,cues).filter(i=>i.weight===wordStyle.weight&&i.x===b.x)
    assert.ok(words.length===1&&words[0].text===b.words[0]&&!words[0].blur&&!words[0].dy)
   }
  })

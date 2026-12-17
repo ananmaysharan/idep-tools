@@ -1,19 +1,22 @@
+import {retime} from './playback.js'
+import {savedDefault,setDefault,defaultButton} from './defaults.js'
+import {latestJob} from './ink-jobs.js'
 import {paper} from './paper.js'
 import {lettering} from './lettering.js'
-import {strokeDefaults,bakeCircle,inkLayer} from './marker.js'
-import {circlePath,schedule,follow,blockItems,printAt,overview,soak} from './circle.js'
-import {textSettings} from './blocks.js'
-import {pose,movePoint,handheld,focal} from './camera.js'
+import {inkLayer} from './marker.js'
+import {schedule,overview} from './circle.js'
+import {zoomStrokeDefaults,zoomHolds,timeline,place,outline,frameCamera,positionAt as shotPosition,frameAt as shotFrame,bakeCircle,circleStroke} from './zoom-shot.js'
+import {pose,movePoint,focal} from './camera.js'
 import {studio} from './studio.js'
 import {layoutEditor} from './layout.js'
-import {exportZoom} from './zoom-export.js'
+import {exportZoom,drawReturningLabel} from './zoom-export.js'
 import {defaultLayout} from './layouts.js'
 
 const $=id=>document.getElementById(id)
 const form=$('controls')
 const stage=document.querySelector('.preview')
 document.querySelector('h1 a[href="?mode=zoom"]').setAttribute('aria-current','page')
-document.querySelector('.title').insertAdjacentHTML('beforeend',`<span class="modeButtons"><button id="layoutMode" aria-pressed="false">Layout</button><button id="inspect" aria-pressed="false">Camera path</button></span>`)
+document.querySelector('.toolbar').insertAdjacentHTML('beforeend',`<span class="modeButtons"><button id="layoutMode" aria-pressed="false">Layout</button><button id="inspect" aria-pressed="false">Camera path</button></span>`)
 stage.innerHTML=`<div id="paper" aria-hidden="true"><div></div></div>
  <div id="camera" aria-hidden="true"></div>
  <div id="rig" hidden>
@@ -33,15 +36,22 @@ const camera=$('camera')
 const drawPaper=paper($('paper'))
 const drawInk=inkLayer(camera)
 const type=lettering(camera)
-const shutterSamples=8
+const labelLayer=camera.appendChild(document.createElement('canvas'))
+labelLayer.width=1920
+labelLayer.height=1080
+const labelCtx=labelLayer.getContext('2d')
+const slide=new Image()
+slide.src=new URL('./slide16.svg?v=5',import.meta.url).href
+const drawIntention=ctx=>ctx.drawImage(slide,160,505,165,70,160,505,165,70)
+const landingLabel=shot=>shot.word==='intention'&&slide.naturalWidth?drawIntention:null
 const strokeControls=[
  ['radius','Circle',120,420,1,300,'px'],
  ['thickness','Thickness',1,10,.1,7,'px'],
  // Bend shapes Lines' straight strokes; the circle uses wobble instead.
- ...Object.entries(strokeDefaults).filter(([key])=>key!=='bend').map(([key,value])=>[
+ ...Object.entries(zoomStrokeDefaults).filter(([key])=>key!=='bend').map(([key,value])=>[
   key,key==='split'?'Split nib':key[0].toUpperCase()+key.slice(1),0,100,1,value,'%'
  ]),
- ['dwell','Pause at each block',0,6,.05,1.6,'s'],
+ ['dwell','Pause at each block',0,60,.05,zoomHolds.dwell,'s'],
 ]
 const controls=[
  ['size','Size',12,120,1,36,'px'],
@@ -71,15 +81,15 @@ const stages=[
    </section>`},
  {id:'circle',title:'Circle',timings:[['drawTime','Draw',8,1]],
   fields:`
-   <section><h3>Blocks</h3>${slider(strokeControls.find(c=>c[0]==='dwell'))}<p class="shared">Words, type, timing and effect come from <a href="?mode=text">Text morph</a>.</p></section>
+   <section><h3>Blocks</h3>${slider(strokeControls.find(c=>c[0]==='dwell'))}</section>
    <section><h3>Stroke</h3>${['radius','thickness','wobble','pressure','taper'].map(id=>slider(strokeControls.find(c=>c[0]===id))).join('')}</section>
    <section><h3>Ink</h3>${['dryness','split','roughness','grain'].map(id=>slider(strokeControls.find(c=>c[0]===id))).join('')}</section>`},
- {id:'out',title:'Zoom out',timings:[['pullOut','Zoom out',2.4,.3],['after','End hold',1.5,0]],
+ {id:'out',title:'Zoom out',timings:[['pullOut','Zoom out',2.4,.3],['after','End hold',zoomHolds.after,0]],
   fields:`<section><h3>Framing</h3>${slider(controls.find(c=>c[0]==='margin'))}</section>`},
 ]
 const timings=stages.flatMap(stage=>stage.timings)
 form.innerHTML=`
-<div class="row inspectorTitle"><h2 id="stageTitle"></h2><button type="reset">Reset all</button></div>
+<div class="row inspectorTitle"><h2 id="stageTitle"></h2>${defaultButton}<button type="reset">Reset</button></div>
 ${stages.map(({id,timings,fields})=>`
  <div id="${id}Panel" role="group" aria-labelledby="${id}Name" hidden>
   <section class="timings">
@@ -89,8 +99,9 @@ ${stages.map(({id,timings,fields})=>`
   </section>
   ${fields}
  </div>`).join('')}
-<div class="row inspectorFooter"><label class="check"><input type="checkbox" id="loop" checked>Loop</label><button id="copy" type="button">Copy params</button></div>
-<div class="row exportRow"><select id="exportFps" aria-label="Export frame rate"><option value="30">30 fps</option><option value="60" selected>60 fps</option></select><button id="exportVideo" type="button">Export MP4</button></div>`
+<section class="playback"><div class="row"><label class="check"><input type="checkbox" id="loop" checked>Loop</label><button id="copy" type="button">Copy params</button></div></section>
+<section><div class="row"><h2>Export</h2><select id="exportFps" aria-label="Export frame rate"><option value="30">30 fps</option><option value="60" selected>60 fps</option></select></div>
+ <div class="actions"><button id="exportVideo" type="button">↓ MP4</button></div></section>`
 document.querySelector('.transport').insertAdjacentHTML('afterend',`
 <div class="stages" role="group" aria-label="Animation stages">
  ${stages.map(({id,title})=>`
@@ -99,9 +110,9 @@ document.querySelector('.transport').insertAdjacentHTML('afterend',`
    <button class="playStage" aria-label="Play from ${title}" title="Play from here"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 3L17 10 5 17Z" fill="currentColor"/></svg></button>
   </div>`).join('')}
 </div>
-<div class="row zoomFooter">
+<div class="row foot">
  <span id="gestures" hidden>Drag points to change X and height · Drag empty space to orbit · Shift-drag to pan · Scroll to zoom</span>
- <span id="dimensions">1920 × 1080 px</span><button id="screen">Full screen</button>
+ <button id="screen">Full screen</button>
 </div>`)
 function selectStage(id){
  for(const stage of stages){
@@ -117,7 +128,7 @@ for(const stage of stages){
  stage.edit=stage.phase.querySelector('.editStage')
  stage.edit.onclick=()=>{
   selectStage(id)
-  play(false,id==='zoom'?s.zoomEnd:id==='circle'?s.outStart:s.end)
+  if(!running)play(false,id==='zoom'?s.zoomEnd:id==='circle'?s.outStart:s.end)
  }
  stage.phase.querySelector('.playStage').onclick=()=>{
   selectStage(id)
@@ -160,12 +171,13 @@ $('undo').onclick=()=>{
  s.path=path
  $('undo').disabled=!undoStack.length
  save()
- play(false)
+ if(!running)paint()
 }
 const drawRig=studio(rig,{
  checkpoint,
  repaint:paint,
  seek(at){
+  if(running)return
   const drawing=at>1
   if(!drawing){
    // The move is linear in time; its shape lives in the camera curves.
@@ -180,7 +192,7 @@ const drawRig=studio(rig,{
  change(at,target){
   movePoint(s,at,target)
   save()
-  paint()
+  if(!running)paint()
  }
 })
 const clamp=t=>Math.max(0,Math.min(1,t))
@@ -190,87 +202,91 @@ function read(){
  const values=Object.fromEntries([...controls,...timings].map(([id])=>[id,$(id).valueAsNumber]))
  return {...values,path,layout,word:$('word').value,x:+$('x').value,y:+$('y').value,loop:$('loop').checked}
 }
-function configure(){
- s=read()
- s.starts={}
- s.total=0
+const inkJobs=latestJob(bakeCircle,(tiles,shot)=>{
+ const previous=s.stroke
+ // Until the next set of tiles arrives, clip the nib against its own path.
+ s.stroke=circleStroke(shot,tiles)
+ if(previous&&previous!==exporting)for(const tile of previous.tiles)tile.canvas.close()
+ if(!running)paint()
+},stage)
+let exporting,inkVersion=0
+
+function updateTiming(previous){
+ timeline(s)
  for(const stage of stages){
-  stage.start=s.total
-  for(const [id] of stage.timings){
-   s.starts[id]=s.total
-   // The circle also holds a pause at each of the five blocks.
-   s.total+=id==='drawTime'?s.drawTime+5*s.dwell:s[id]
-  }
-  stage.end=s.total
+  stage.start=s.starts[stage.timings[0][0]]
+  stage.end=stage.timings.reduce((t,[id])=>t+(id==='drawTime'?s.drawSpan:s[id]),stage.start)
   $(stage.id+'Time').textContent=(stage.end-stage.start).toFixed(2)+' s'
  }
- const title=s.word.trim()?'Zoom to '+s.word.trim():'Zoom'
- $('zoomName').textContent=title
- $('zoomPhase').querySelector('.playStage').setAttribute('aria-label','Play from '+title)
- if(!$('zoomPanel').hidden)$('stageTitle').textContent=title
- s.zoomEnd=s.starts.pause
- s.drawStart=s.starts.drawTime
- s.end=s.starts.after
- for(const [id] of controls)fill($(id))
- s.leftEdge=s.x+8
- s.centerY=s.y+s.size*.66
- s.lineX=s.leftEdge+type.prepare(s)+16
- // The circle, its five blocks, the pen's stops and the camera's track.
- s.outStart=s.starts.pullOut
- s.text=textSettings()
- s.circle=circlePath(s,type.measure)
- s.drawSpan=s.drawTime+5*s.dwell
- s.plan=schedule(s.circle,s.drawTime,s.dwell)
- s.stopLengths=s.circle.blocks.map(b=>b.stop)
- const landing=pose(s,1).frame
- s.follow=follow(s.circle,s.plan,landing,s.pullOut+s.after,[960/s.scale,540/s.scale])
- s.wide=overview(s.circle,s,s.margin)
- s.printed=printAt(s.circle,time=>{
-  const [x,y,z]=pose(s,positionAt(time)).frame
-  return {x,y,w:960*z/focal,h:540*z/focal}
- },s.starts.duration,s.outStart)
- // Each block's first change waits for the pen to slow beside it.
- s.cues=s.circle.blocks.map(b=>s.drawStart+s.plan.timeAt(b.stop-25))
- s.stroke=bakeCircle(s.circle,s.thickness,s,s.stopLengths)
  $('end').value=s.total.toFixed(2)
-}
-// Sample the same shot clock for playback, scrubbing and frame stepping.
-function positionAt(time){
- if(time>s.outStart)return 2+clamp((time-s.outStart)/s.pullOut)
- if(time>s.drawStart)return 1+clamp((time-s.drawStart)/s.drawSpan)
- return 2*clamp((time-s.starts.duration)/s.duration)-1
-}
-// Everything needed to draw one moment of the shot. The lettering and the
-// stroke are sampled at the same shutter times. The preview and the export
-// both draw from this.
-function frameAt(time){
- const position=positionAt(time)
- const path=pose(s,position)
- const view=handheld(s,time,path)
- const shutter=Number.isInteger(position)?0:s.blur/1000
- const count=shutter?shutterSamples:1
- const views=[],strokes=[]
- for(let i=0;i<count;i++){
-  const when=shutter?time+(i/(count-1)-.5)*shutter:time
-  const at=shutter?positionAt(when):position
-  const sample=shutter?handheld(s,when,pose(s,at)):view
-  views.push(sample)
-  // The dot spreads fast as the fibres soak, then settles.
-  const soaked=Math.max(0,Math.min(1,(when-s.drawStart)/soak))
-  strokes.push({view:sample,tip:at>1?s.plan.pen(when-s.drawStart):-Infinity,grow:1-(1-soaked)**3})
+ // Move the clock origin by the edit, never by the time spent rendering.
+ if(previous){
+  const spans=shot=>timings.map(([id])=>id==='drawTime'?shot.drawSpan:shot[id])
+  const next=retime(elapsed,spans(previous),spans(s))
+  start+=(elapsed-next)*1000
+  elapsed=next
  }
- // The word, plus the five blocks with their words morphing at each stop.
- const items=[{text:s.word,weight:500,size:s.size,tracking:-.02,x:s.leftEdge,y:s.centerY,align:'left',alpha:1,blur:0,dy:0},
-  ...blockItems(s.circle,s.printed,time,s.text,s.cues)]
- return {position,path,view,views,strokes,items}
+}
+
+function configure(key){
+ const previous=s
+ s=key?{...s,[key]:key==='word'?$('word').value:key==='loop'?$('loop').checked:$(key).valueAsNumber}
+  :{...read(),stroke:previous?.stroke}
+ const timing=!key||key==='dwell'||timings.some(([id])=>id===key)
+ const shape=!key||['size','word','x','y','radius','wobble','thickness'].includes(key)
+ const cameraChanged=key==='scale'||key==='left'
+ if(timing)updateTiming(previous)
+ if(!key||key==='word'){
+  const title=s.word.trim()?'Zoom to '+s.word.trim():'Zoom'
+  $('zoomName').textContent=title
+  $('zoomPhase').querySelector('.playStage').setAttribute('aria-label','Play from '+title)
+  if(!$('zoomPanel').hidden)$('stageTitle').textContent=title
+ }
+ if(!key){
+  for(const [id] of controls)fill($(id))
+ }else if($(key).type==='range')fill($(key))
+ if(shape||key==='scale')place(s,type)
+ if(shape){
+  s.geometryVersion=inkVersion+1
+  outline(s,type)
+ }
+ if(shape||key==='margin')s.wide=overview(s.circle,s,s.margin)
+ if(shape||key==='drawTime'||key==='dwell')s.plan=schedule(s.circle,s.drawTime,s.dwell)
+ if(shape||timing||cameraChanged)frameCamera(s)
+ if(shape||Object.hasOwn(zoomStrokeDefaults,key)){
+  s.inkVersion=++inkVersion
+  inkJobs.request(s)
+ }
+}
+// The preview and the export both draw from the shot's own clock.
+const positionAt=(time,shot=s)=>shotPosition(time,shot)
+const frameAt=(time,shot=s)=>shotFrame(time,shot)
+let pendingPaint
+function schedulePaint(){
+ pendingPaint??=requestAnimationFrame(paint)
 }
 function paint(){
- const ratio=camera.getBoundingClientRect().width/1920
- const {position,path,view,views,strokes,items}=frameAt(elapsed)
- drawPaper(s,position,view,ratio)
- if(!rig.hidden)drawRig(s,position,path)
- drawInk(s,s.circle,s.stroke,strokes,ratio,focal)
- type.draw(items,views,ratio)
+ if(pendingPaint!==undefined){
+  cancelAnimationFrame(pendingPaint)
+  pendingPaint=undefined
+ }
+ if(!rig.hidden){
+  const position=positionAt(elapsed)
+  drawRig(s,position,pose(s,position))
+ }else if(layoutView.hidden){
+  const ratio=camera.getBoundingClientRect().width/1920
+  const {position,view,views,strokes,items}=frameAt(elapsed)
+  drawPaper(s,position,view,ratio)
+  drawInk(s.stroke?.style??s,s.stroke?.path??s.circle,s.stroke,strokes,ratio,focal)
+  const label=position>2&&landingLabel(s)
+  labelLayer.hidden=!label
+  if(label){
+   items[0].alpha=0
+   labelCtx.clearRect(0,0,1920,1080)
+   drawReturningLabel(labelCtx,s,position,view,label)
+  }
+  type.draw(items,views,ratio)
+ }
  const active=stages.find(item=>elapsed<item.end||(!running&&elapsed===item.end&&item.edit.matches('[aria-pressed=true]')))??stages.at(-1)
  for(const {phase} of stages){
   if(phase===active.phase){
@@ -321,6 +337,7 @@ const drawLayout=layoutEditor(layoutView,{
  },
  commit(points){
   layout.line=points
+  configure()
   save()
  }
 })
@@ -331,9 +348,9 @@ $('layoutMode').onclick=()=>{
   if(!rig.hidden)$('inspect').click()
   play(false)
   drawLayout()
- }
+ }else paint()
 }
-$('clearLine').onclick=()=>{layout.line=[];save();drawLayout()}
+$('clearLine').onclick=()=>{layout.line=[];configure();save();drawLayout()}
 $('resetLayout').onclick=()=>{layout.blocks=structuredClone(defaultLayout.blocks);$('x').value=167;$('y').value=516;configure();save();drawLayout()}
 $('copyLayout').onclick=async()=>{
  const round=v=>Math.round(v)
@@ -356,9 +373,7 @@ $('inspect').onclick=()=>{
  $('inspect').textContent=rig.hidden?'Camera path':'Preview'
  window.history.replaceState(null,'',location.pathname+location.search+(rig.hidden?'':'#path'))
  $('gestures').hidden=rig.hidden
- $('dimensions').hidden=!rig.hidden
- if(!rig.hidden)play(false)
- else paint()
+ paint()
 }
 $('seek').setAttribute('aria-label','Shot position')
 // Words edited in the Text morph tab show up here straight away.
@@ -388,10 +403,13 @@ $('seek').oninput=()=>play(false,s.total*$('seek').value/1000)
 $('screen').onclick=()=>stage.requestFullscreen()
 stage.onclick=()=>{if(rig.hidden&&document.fullscreenElement)play(!running,elapsed>=s.total?0:elapsed)}
 form.onsubmit=e=>e.preventDefault()
+setDefault(storeKey,read)
 form.onreset=()=>setTimeout(()=>{
- try{localStorage.removeItem(storeKey)}catch{}
+ const saved=savedDefault(storeKey)
+ try{saved?localStorage.setItem(storeKey,JSON.stringify(saved)):localStorage.removeItem(storeKey)}catch{}
  layout=structuredClone(defaultLayout)
  path=[]
+ restore()
  undoStack.length=0
  $('undo').disabled=true
  $('home').click()
@@ -404,18 +422,10 @@ form.oninput=({target})=>{
  const key=target.id.replace(/Value$/,'')
  if(target.type==='range')$(key+'Value').value=target.value
  if(target.id.endsWith('Value'))$(key).value=target.value
- configure()
+ configure(key)
  save()
- if(timings.some(([id])=>id===key))play(false,s.starts[key])
- else if(['word','x','y','size'].includes(key))play(false,0)
- else if(key==='blur')play(running,elapsed<=s.before||elapsed>=s.end?s.starts.duration+s.duration/2:elapsed)
- else if(key==='handheld')play(true,Math.max(0,s.before-.15))
- else if(key==='scale'||key==='left')play(false,s.zoomEnd)
- else if(key==='dwell')play(true,s.drawStart)
- else if(key==='margin')play(false,s.end)
- else if(strokeControls.some(([id])=>id===key))play(false,elapsed>s.drawStart&&elapsed<=s.total?elapsed:s.end)
- else if(key==='loop')play(running)
- else play(true,Math.max(0,s.before-.15))
+ if(!layoutView.hidden)drawLayout()
+ if(!running)schedulePaint()
 }
 for(const input of form.querySelectorAll('[type=number]')){
  input.onfocus=()=>input.select()
@@ -429,18 +439,24 @@ $('exportVideo').onclick=async()=>{
  button.disabled=true
  play(false)
  try{
-  const blob=await exportZoom(s,frameAt,{fps:+$('exportFps').value,progress:p=>{button.textContent='Exporting '+Math.round(p*100)+'%'}})
+  await inkJobs.ready()
+  const shot={...s,path:structuredClone(s.path)}
+  exporting=shot.stroke
+  const blob=await exportZoom(shot,time=>frameAt(time,shot),{landingLabel:landingLabel(shot),fps:+$('exportFps').value,progress:p=>{button.textContent='Exporting '+Math.round(p*100)+'%'}})
   const link=document.createElement('a')
   link.href=URL.createObjectURL(blob)
-  link.download=(s.word.trim().replace(/[^\w-]+/g,'-')||'zoom')+'-zoom.mp4'
+  link.download=(shot.word.trim().replace(/[^\w-]+/g,'-')||'zoom')+'-zoom.mp4'
   link.click()
   setTimeout(()=>URL.revokeObjectURL(link.href),60000)
   button.textContent='Saved'
  }catch(e){
   button.textContent='Export failed'
   console.error(e)
+ }finally{
+  if(exporting&&exporting!==s.stroke)for(const tile of exporting.tiles)tile.canvas.close()
+  exporting=null
  }
- setTimeout(()=>{button.textContent='Export MP4';button.disabled=false},1800)
+ setTimeout(()=>{button.textContent='↓ MP4';button.disabled=false},1800)
 }
 $('copy').onclick=async()=>{
  try{
@@ -449,7 +465,7 @@ $('copy').onclick=async()=>{
  }catch{$('copy').textContent='Copy failed'}
  setTimeout(()=>$('copy').textContent='Copy params',1600)
 }
-await document.fonts.load('500 36px Areal').catch(()=>{})
+await Promise.all([document.fonts.load('500 36px Areal'),slide.decode()]).catch(()=>{})
 restore()
 configure()
 new ResizeObserver(paint).observe(stage)

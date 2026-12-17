@@ -1,0 +1,136 @@
+#work {
+  display: grid;
+  grid-template-columns: minmax(245px, 27%) minmax(0, 1fr);
+  gap: 32px;
+  margin-top: 16px;
+}
+aside {
+  position: sticky;
+  top: 0;
+  max-height: 96vh;
+  display: flex;
+  flex-direction: column;
+}
+#list {
+  overflow: auto;
+}
+#list button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border-bottom: 1px solid #eee;
+  padding: 12px;
+  background: white;
+  overflow-wrap: anywhere;
+}
+#list button:hover {
+  background: #f6f6f5;
+}
+#list button[aria-current='true'] {
+  color: white;
+  background: #20201f;
+}
+#list button[aria-current='true'] small {
+  color: #ccc;
+}
+#list small {
+  display: block;
+  font-weight: 400;
+  margin-bottom: 5px;
+}
+#heard {
+  font-size: 26px;
+  letter-spacing: -0.035em;
+  overflow-wrap: anywhere;
+}
+#source {
+  overflow-wrap: anywhere;
+}
+#status,
+#missing {
+  margin: 6px 0;
+}
+#clip {
+  margin: 12px 0;
+}
+#clip input {
+  width: 95px;
+}
+#review {
+  padding-bottom: 72px;
+}
+h3 {
+  font-size: 14px;
+  margin: 0 0 8px;
+}
+#label,
+#context {
+  border-top: 1px solid #ddd;
+  margin-top: 20px;
+  padding-top: 15px;
+}
+#label > label {
+  display: grid;
+  gap: 5px;
+  margin: 12px 0;
+}
+#label select {
+  margin-left: 8px;
+}
+#label input[type='text'],
+textarea {
+  width: 100%;
+  font-weight: 400;
+}
+#label button {
+  border: 1px solid #ddd;
+  background: white;
+}
+pre,
+textarea {
+  font:
+    13px/1.4 ui-monospace,
+    monospace;
+  letter-spacing: 0;
+}
+pre {
+  margin: 0;
+  padding: 12px;
+  background: #f5f5f3;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 210px;
+  overflow: auto;
+}
+input[type='checkbox'] {
+  accent-color: #171715;
+}
+#sent {
+  max-width: 50%;
+  margin-bottom: 12px;
+  outline: 1px solid #ddd;
+}
+#details {
+  max-height: 450px;
+}
+#export:disabled {
+  background: #eee;
+  color: #777;
+}
+@media (max-width: 800px) {
+  #work {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  aside {
+    position: static;
+    max-height: 30vh;
+  }
+}
+
+.views > div {
+  min-width: 0;
+}
+#play {
+  width: auto;
+}

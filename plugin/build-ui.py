@@ -14,7 +14,15 @@ aside{border:0;padding:0}
 section{padding:5px 0}
 .control{grid-template-columns:68px 1fr 58px;gap:8px;margin:2px 0 0}
 input[type=range]{height:21px}
-.value{height:23px;font-size:11px}
+.control .value{height:23px;font-size:11px}
+.value input{width:4.5ch}
+#selection{display:flex;align-items:center;gap:6px;margin-bottom:6px}
+#selection label:first-child{font-weight:650;flex:1;display:flex;align-items:center;gap:7px}
+#selection label:first-child::before{content:"";width:14px;height:14px;background:var(--selected)}
+#selection .value{font-size:12px;height:30px}
+#selection button{background:var(--wash);padding:0 10px}
+#selection #resize{color:white;background:var(--ink)}
+#legacy{color:var(--mute);margin:0 0 8px}
 h2{font-size:13px}
 .colors{margin:8px 0 0;grid-template-columns:repeat(8,1fr)}
 .swatch,#add{max-width:30px}
@@ -27,7 +35,7 @@ fig-footer{position:sticky;bottom:0;background:var(--figma-color-bg,#fff);color:
 #run{width:100%;height:34px}
 button#run{background:#202020;color:white}
 .modes{display:flex;gap:3px;background:#f0f0ed;padding:3px;margin:8px 14px 0}
-.modes button{flex:1;font-size:12px;height:28px;color:#555}
+.modes button{flex:1;padding-inline:4px;font-size:12px;height:28px;color:#555}
 .modes button[aria-pressed=true]{background:white;color:#151515;font-weight:650}
 #tray{display:none}
 .singles .workspace,.singles .control:has(#count),.singles .control:has(#group){display:none}
@@ -39,38 +47,68 @@ button#run{background:#202020;color:white}
 .singles aside{display:flex;flex-direction:column}
 .singles #layout{border-top:1px solid var(--line)}
 .singles #palette{border:0}
+#stock,#download,.control:has(#frameAlpha),.cutouts #palette,.cutouts .control:has(#alpha),.cutouts #selection,.cutouts #legacy{display:none}
+.cutouts #stock{display:flex;gap:10px;justify-content:space-between;align-items:center;padding-block:8px}
+.cutouts .control:has(#frameAlpha){display:grid}
+.cutouts .control{grid-template-columns:80px 1fr 58px}
+.cutouts canvas{max-height:154px;background:repeating-conic-gradient(#858783 0 25%,#a4a6a2 0 50%) 0/12px 12px}
+#stock .chip{width:21px;outline:1px solid #0002;outline-offset:-1px}
+#frameHex{width:8ch;cursor:text}
+#frameHex:invalid{outline:1px solid #d1000f}
+#stock .color-field,#corner{background:var(--wash);height:30px;margin-top:5px}
+#corner{padding:0 6px;display:block;width:100%}
+#stock>div{flex:1}
+#actions{display:flex;gap:6px}
+.cutouts #download{display:flex;height:34px;background:var(--wash)}
+.cutouts #download:hover{background:#e6e6e3}
+#hint{color:var(--mute);font-size:12px;margin:0 0 8px;display:none}
+.cutouts #hint{display:block}
 </style>
 <body><fig-content>
-<div class="modes"><button id="patternMode" aria-pressed="true">Pattern</button><button id="singleMode" aria-pressed="false">Single stickers</button></div>
+<div class="modes"><button id="patternMode" aria-pressed="true">Pattern</button><button id="singleMode" aria-pressed="false">Single stickers</button><button id="cutoutMode" aria-pressed="false">Cutouts</button></div>
 
 ''')
 s=s.replace('<main>', '<main><div id="tray" aria-label="Single stickers"></div>')
+s=s.replace('<section id="surface">','''<section id="stock">
+ <div><h2>Frame color</h2><div class="color-field">
+  <label class="chip"><input type="color" id="framePicker" value="#efede8" aria-label="Pick frame color"></label>
+  <input id="frameHex" aria-label="Frame hex color" value="#EFEDE8" maxlength="7" pattern="#?[a-fA-F0-9]{6}" required>
+ </div></div>
+ <div><h2><label for="corner">Distribution</label></h2>
+  <select id="corner"><option value="">Same as Pattern</option>
+   <option value="bottom-right">Bottom right</option><option value="bottom-left">Bottom left</option>
+   <option value="top-right">Top right</option><option value="top-left">Top left</option>
+  </select>
+ </div>
+</section>
+<section id="surface">''')
 swap('<button id="save"', '<script>', '''</aside></main></fig-content>
-<fig-footer sticky><label id="status" role="status"></label><button id="fit" hidden>Fit to slide</button><button id="run">Insert stickers</button></fig-footer>
+<fig-footer sticky>
+<form id="selection" hidden>
+ <label for="diameter">Selected sticker</label>
+ <label class="value"><input id="diameter" type="number" required min="40" max="1920" aria-label="Selected diameter">px</label>
+ <button type="button" id="double" title="Double diameter" aria-label="Double diameter">2×</button>
+ <button type="submit" id="resize">Resize</button>
+</form>
+<p id="legacy" hidden>Uses the current grain and shadow for this older sticker.</p>
+<p id="hint">Place over a photo to see it through the holes.</p>
+<label id="status" role="status"></label><button id="fit" hidden>Fit to slide</button>
+<div id="actions"><button id="download">Save PNG</button><button id="run">Insert stickers</button></div></fig-footer>
 ''')
-s=s.replace("['alpha','Opacity',0,","['alpha','Opacity',1,")
-s=s.replace("setProperty('--ratio',w/h)","setProperty('--ratio',width/height)")
-s=s.replace("function render(target=canvas,scale=1){","function* draw(target,scale,tiles,single){")
-s=s.replace("const [width,height]=dimensions(), w=width*scale,h=height*scale","const [width,height]=dimensions()")
-s=s.replace("opacity=$('#alpha').value/100","opacity=tiles?1:$('#alpha').value/100")
-s=s.replace(" if(target.width", """ const side=d+20,w=scale*(tiles?side:width),h=scale*(tiles?side:height)
- if(target.width""")
-s=s.replace("for(const {x,y,color} of dots){","""for(const dot of dots){
-  const color=dot.color, x=tiles?side/2:dot.x, y=tiles?side/2:dot.y
-  if(tiles)data.fill(0)""")
-s=s.replace(' ctx.putImageData(frame,0,0)',' ctx.putImageData(frame,0,0)')
-swap('    data[i+3]=255*total','function update()', '''    data[i+3]=255*total
-   }
-  }
-  if(tiles){
-   ctx.putImageData(frame,0,0)
-   yield {x:dot.x-side/2,y:dot.y-side/2,size:side,color}
-  }
- }
- if(!tiles)ctx.putImageData(frame,0,0)
+s=s.replace("['alpha','Opacity',0,","['frameAlpha','Frame opacity',1,100,100,'%'],\n ['alpha','Opacity',1,")
+s=s.replace("['grain','alpha']","['grain','alpha','frameAlpha']")
+s=s.replace("$('#scale').value='1';", "$('#corner').value='';syncFrameColor();$('#scale').value='1';")
+# Save the random states so selected stickers can be rendered again.
+swap("function grainRandom(seed)", "// Replay random", """function grainRandom(seed){
+ const next=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
+ next.state=()=>seed>>>0
+ return next
 }
-function render(){if(singles)renderTray();else draw(canvas,1,false).next()}
-''')
+""")
+swap('// Interpolate the fiber field','const noise=new Float32Array','')
+swap('function render(target=canvas,scale=1){','function update()',(root/'render.js').read_text()+(root/'cutouts.js').read_text())
+s=s.replace("document.querySelectorAll('input')","document.querySelectorAll('main input')")
+s=s.replace('100*(input.value-min)/(max-min)','100*(input.value-min)/(input.max-min)')
 swap("$('#save').onclick",'</script>',"""// Figma can relay replies through an intermediate sandbox window.
 const session=crypto.getRandomValues(new Uint32Array(4)).join('-')
 let sequence=0,timer
@@ -89,6 +127,9 @@ const tile=document.createElement('canvas')
 function lock(value){
  busy=value
  $('main').inert=value
+ $('#selection').inert=value
+ $('#fit').disabled=value
+ $('#download').disabled=value
  run.toggleAttribute('disabled',value)
 }
 function fail(message){
@@ -103,6 +144,7 @@ $('#fit').onclick=()=>{
 run.onclick=()=>{
  if(busy)return
  closeEditor()
+ if(cutouts)return outputCutouts(false)
  const [width,height]=dimensions()
  total=+$('#count').value
  done=0
@@ -113,11 +155,18 @@ run.onclick=()=>{
 }
 window.onmessage=async event=>{
  const m=event.data?.pluginMessage
+ if(m?.type==='selection'){
+  canFit=m.canFit
+  $('#fit').hidden=singles||cutouts||!canFit
+  selectSticker(m.selected)
+  return
+ }
  if(m?.type==='placed'&&m.request?.startsWith(session+'-')){
   const entry=stamps.get(m.key)
-  if(entry)entry.hash=m.hash
+  if(entry)entry.hashes.set(m.diameter,m.hash)
   if(m.request===session+'-'+sequence){
    clearTimeout(timer)
+   lock(false)
    if(singles)statusLine.textContent='Sticker added.'
   }
   return
@@ -125,8 +174,6 @@ window.onmessage=async event=>{
  if(!m||m.request!==session+'-'+sequence)return
  clearTimeout(timer)
  if(m.type==='mode'){
-  canFit=m.canFit
-  $('#fit').hidden=singles||!canFit
   isSlides=m.slides
   $('#format').disabled=isSlides
   if(isSlides){$('#format').selectedIndex=0;update()}
@@ -150,16 +197,20 @@ window.onmessage=async event=>{
    statusLine.textContent='Preparing '+done+' of '+total+' stickers…'
    post({type:'batch',items})
   }catch(e){post({type:'abort'});fail('Try fewer or smaller stickers.')}
+ }else if(m.type==='cutoutPlaced'){
+  lock(false)
+  statusLine.textContent='Cutouts added as one PNG layer.'
+ }else if(m.type==='resized'){
+  lock(false)
+  statusLine.textContent='Sticker resized.'
  }else if(m.type==='done'&&busy){
   lock(false)
   canFit=false
   $('#fit').hidden=true
-  statusLine.textContent='Double-click a sticker to move it.'
+  statusLine.textContent='Double-click a sticker to move or resize it.'
  }else if(m.type==='error')fail(m.message)
 }
 palette();update();post({type:'ready'})
 """)
-s=s.replace('const dots=arrange(', 'const dots=single?[single]:arrange(')
-s=s.replace('grainRandom(3127)','grainRandom(single?single.seed:3127)').replace('grainRandom(patterns[index-1].positions[0][0])','grainRandom(single?single.seed^1741:patterns[index-1].positions[0][0])')
 s=s.replace("palette();update();post({type:'ready'})",(root/'singles.js').read_text()+"\npalette();update();post({type:'ready'})")
 (root/'ui.html').write_text(s.replace('</html>','</body></html>'))

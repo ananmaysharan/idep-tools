@@ -1,0 +1,154 @@
+body {
+  font-variant-numeric: tabular-nums;
+}
+header,
+main {
+  max-width: 1500px;
+  width: 95vw;
+  margin: auto;
+  min-width: 0;
+}
+header {
+  padding: 20px 0;
+  border-bottom: 1px solid #dededb;
+}
+h1,
+h2,
+p {
+  margin: 0;
+}
+h1,
+h2 {
+  font-size: 18px;
+  line-height: 1.2;
+}
+#drop {
+  display: grid;
+  place-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 55vh;
+  background: white;
+  border: 1px dashed #bcbcb7;
+  margin-top: 24px;
+}
+#drop strong {
+  font-size: 26px;
+  letter-spacing: -0.04em;
+  margin-bottom: 4px;
+}
+#drop:hover,
+body.over #drop {
+  background: #fafaf8;
+}
+span,
+small,
+p {
+  color: #666662;
+  font-size: 14px;
+}
+#error {
+  color: #b50008;
+  padding-top: 16px;
+}
+.views {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+  margin-top: 14px;
+}
+.views section {
+  min-width: 0;
+}
+.views select {
+  font-size: 14px;
+  min-height: 32px;
+  padding: 6px;
+}
+.bar,
+.transport {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.bar {
+  justify-content: space-between;
+  min-height: 44px;
+  margin-bottom: 6px;
+  flex-wrap: wrap;
+}
+canvas {
+  display: block;
+  width: 100%;
+  outline: 1px solid #d9d9d6;
+}
+.transport {
+  margin: 18px 0 24px;
+}
+#play {
+  width: 76px;
+}
+#seek {
+  flex: 1;
+  min-width: 50px;
+  accent-color: #1c1c1a;
+  padding: 0;
+  cursor: pointer;
+}
+#time {
+  font-size: 14px;
+  min-width: 96px;
+  text-align: right;
+}
+#take {
+  max-width: 65vw;
+}
+.table {
+  overflow: auto;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  table-layout: fixed;
+  min-width: 700px;
+}
+th,
+td {
+  padding: 12px 14px 12px 0;
+  vertical-align: top;
+  border-bottom: 1px solid #e7e7e4;
+  overflow-wrap: anywhere;
+}
+th {
+  font-size: 14px;
+}
+th:first-child {
+  width: 15%;
+}
+td small {
+  display: block;
+  margin-top: 4px;
+  font-size: 13px;
+}
+td canvas {
+  outline: none;
+}
+#note {
+  margin: 14px 0 32px;
+}
+@media (max-width: 800px) {
+  .views {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  #last {
+    display: none;
+  }
+  .transport {
+    gap: 6px;
+  }
+  #time {
+    min-width: 0;
+  }
+}

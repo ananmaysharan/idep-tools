@@ -1,17 +1,20 @@
-import {coneFields,endFields,dotField,lineFields,inkFields,coords,timing,hold,initial,key,clamp,round,parse} from './line-scene.js'
+import {retime} from './playback.js'
+import {savedDefault,setDefault,defaultButton} from './defaults.js'
+import {coneFields,endFields,dotField,lineFields,inkFields,coords,timing,hold,key,clamp,round,parse} from './line-scene.js'
 import {download,renderDownload} from './line-export.js'
-import {paperDot} from './line-dot.js'
-import {layer,pathFor,defaultCone,defaultColor,endpoint,setEndpoint,endControls,moveInOval,origin,coneGeometry,stickerColors} from './line-path.js'
+import {latestJob,runInk,lanes} from './ink-jobs.js'
+import {layer,pathFor,defaultCone,defaultColor,endpoint,setEndpoint,endControls,moveInOval,stickerColors} from './line-path.js'
 import {prepareLine,makeRenderer} from './line-ink.js'
-import {variedWidth} from './marker.js'
+import {loadDiagram,slideCone,slideUnits,loadSlideScene} from './slide16.js'
 
+const diagram=await loadDiagram()
 const $=id=>document.getElementById(id)
 const canvas=document.querySelector('.preview canvas')
-canvas.setAttribute('aria-label','Animated marker strokes on a 1920 by 1080 slide')
+canvas.setAttribute('aria-label','Lines from intention through the capability cone to outcome')
 const ctx=canvas.getContext('2d',{alpha:false})
 const form=$('controls'),preview=canvas.parentNode
 document.querySelector('h1 a[href="?mode=lines"]').setAttribute('aria-current','page')
-document.querySelector('.title').insertAdjacentHTML('beforeend','<button id="shape" aria-pressed="false">Edit path</button>')
+document.querySelector('.toolbar').insertAdjacentHTML('beforeend','<button id="shape" aria-pressed="false">Edit path</button>')
 preview.insertAdjacentHTML('beforeend','<div id="handles"></div>')
 document.querySelector('.transport').insertAdjacentHTML('afterend',`
  <div class="row trackTitle"><h2>Layers</h2>
@@ -28,14 +31,14 @@ function field([key,label,min,max,step,unit=''],slider=false){
 }
 const sliders=a=>a.map(v=>field(v,true)).join('')
 const pair=a=>'<div class="duo">'+a.map(v=>field(v)).join('')+'</div>'
-preview.insertAdjacentHTML('beforebegin',`
+document.querySelector('.toolbar').insertAdjacentHTML('afterbegin',`
  <div class="coneTools">
   <div class="modeSwitch" role="group" aria-label="Looping style">
    <button id="free" aria-pressed="true">Free</button>
    <button id="surface" aria-pressed="false">Surface</button>
   </div>
   <div class="coneSize" role="group" aria-label="Cone size in pixels">
-   ${sliders(coneFields)}
+   ${sliders(coneFields.map(([k,label,min,max,step])=>[k,label,Math.round(min*slideUnits[k]),Math.round(max*slideUnits[k]),step]))}
   </div>
  </div>`)
 const coneTools=document.querySelector('.coneTools')
@@ -66,13 +69,13 @@ form.innerHTML=`
   <details><summary>Ink & pressure</summary>${sliders(inkFields.slice(2))}</details>
  </section>
  <section>
-  <div class="row"><h2>Playback</h2><button id="undo">Undo</button><button id="reset">Reset</button></div>
+  <div class="row"><h2>Playback</h2><button id="undo">Undo</button>${defaultButton}<button id="reset">Reset</button></div>
   <div class="duo"><label class="check"><input type="checkbox" id="repeat" checked>Loop</label>${field(hold)}</div>
   <div class="row files"><button id="save">Save settings</button><button id="load">Load settings</button>
    <input type="file" id="settings" accept="application/json,.json" hidden></div>
  </section>
  <section>
-  <div class="row"><h2>Export</h2><span class="note">1920 × 1080</span></div>
+  <div class="row"><h2>Export</h2></div>
   <label class="check"><input id="alpha" type="checkbox">Transparent GIF</label>
   <div class="actions"><button id="mp4">↓ MP4</button><button id="gif">↓ GIF</button></div>
   <div id="progress" hidden><span role="status"></span><button id="cancel">Cancel</button></div>
@@ -80,12 +83,14 @@ form.innerHTML=`
  </section>`
 form.querySelectorAll('button').forEach(b=>b.type='button')
 form.onsubmit=e=>e.preventDefault()
-let scene=initial(),selected=0,solo=false,editing=false,playing=false,t=0,last=0,frame
-try{const saved=localStorage.getItem(key);if(saved)scene=parse(saved)}catch{}
+let scene=loadSlideScene(key),selected=0,solo=false,editing=false,playing=false,t=0,last=0,frame
 const current=()=>scene.lines[selected]
+const projection=()=>slideCone(scene.cone)
 const surface=()=>scene.cone.mode==='surface'
 const edits=()=>surface()?current().wrapEdits:current().edits
 const active=()=>solo?[{...current(),start:0}]:scene.lines
+// Line 1 opens where Transition leaves it, in the preview and in exports.
+const drawn=()=>active().map((l,i)=>!i&&(!solo||selected===0)?{...l,first:true}:l)
 const total=()=>round(Math.max(...active().map(l=>l.start+l.duration))+scene.hold)
 const history=[]
 function checkpoint(){
@@ -99,23 +104,43 @@ function save(){
 }
 const cache=new Map()
 const image=ctx.createImageData(1920,1080)
-let render,prepared
+let render,shown
+function shapeKey(l,ink,cone){
+ const {start,duration,color,dot,dotColor,dotSize,...shape}=l
+ return JSON.stringify([shape,ink,cone])
+}
+function install(lines,cone,keys,prepared){
+ cache.clear()
+ keys.forEach((k,i)=>cache.set(k,prepared[i]))
+ shown=lines
+ render=makeRenderer(image,prepared,false,cone,diagram(cone).base)
+}
+const jobs=latestJob(async({lines,ink,cone,keys})=>{
+ const prepared=keys.map(k=>cache.get(k))
+ let next=0
+ async function fill(lane){
+  while(next<lines.length){
+   const i=next++
+   if(!prepared[i])prepared[i]=await runInk({kind:'line',line:lines[i],ink,cone},lane)
+  }
+ }
+ await Promise.all(Array.from({length:Math.min(lanes,lines.length)},(_,lane)=>fill(lane)))
+ return prepared
+},(prepared,{lines,cone,keys})=>{
+ install(lines,cone,keys,prepared)
+ if(!playing)paint()
+},preview)
 function compile(){
- const keep=new Set()
- prepared=active().map(l=>{
-  const {start,duration,color,dot,dotColor,dotSize,...shape}=l
-  const id=JSON.stringify([shape,scene.ink,scene.cone])
-  keep.add(id)
-  if(!cache.has(id))cache.set(id,prepareLine(l,scene.ink,scene.cone))
-  return cache.get(id)
- })
- for(const id of cache.keys())if(!keep.has(id))cache.delete(id)
- render=makeRenderer(image,prepared,false,scene.cone)
+ const {ink,cone,lines}=structuredClone({ink:scene.ink,cone:projection(),lines:drawn()})
+ const keys=lines.map(l=>shapeKey(l,ink,cone))
+ if(!render){
+  install(lines,cone,keys,lines.map(l=>prepareLine(l,ink,cone)))
+ }else jobs.request({lines,cone,ink,keys})
 }
 function progress(el,p){el.style.setProperty('--p',p*100+'%')}
 function paint(){
- const lines=active(),end=total()
- ctx.putImageData(render(lines,t),0,0)
+ const end=total()
+ ctx.putImageData(render(shown,t),0,0)
  $('time').value=t.toFixed(2)
  $('end').value=end.toFixed(2)
  $('seek').value=1000*t/end
@@ -167,8 +192,8 @@ document.addEventListener('keydown',e=>{
  if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();seek(t+(e.key==='ArrowLeft'?-1:1)/60)}
 })
 function inputs(){
- const [x,y]=endpoint(current(),scene.cone)
- const values={...current(),...endControls(current(),scene.cone),...scene.ink,...scene.cone,hold:scene.hold,x:Math.round(x),y:Math.round(y)}
+ const [x,y]=endpoint(current(),projection())
+ const values={...current(),...endControls(current(),projection()),...scene.ink,length:Math.round(projection().length),opening:Math.round(projection().opening),hold:scene.hold,x:Math.round(x),y:Math.round(y)}
  $('free').setAttribute('aria-pressed',!surface())
  $('surface').setAttribute('aria-pressed',surface())
  $('endCoords').hidden=surface()
@@ -201,32 +226,25 @@ function tracks(){
  style="left:${l.start/fullLength()*100}%;width:${l.duration/fullLength()*100}%">${l.dot?'<i style="background:'+l.dotColor+'"></i>':''}</button></div>
  <span>${l.start.toFixed(2)} s</span></div>`).join('')
 }
-// Tangents from the pen-down point to the opening silhouette.
-function coneGuide(){
- const {cx,rx,ry,mid,span}=coneGeometry(scene.cone)
- const point=a=>[cx+rx*Math.cos(a),540+ry*Math.sin(a)].join(' ')
- return `<svg viewBox="0 0 1920 1080" aria-hidden="true">
-  <defs><linearGradient id="coneShade" x1="0" y1="0" x2=".1" y2="1">
-   <stop stop-color="#4f5055" stop-opacity=".07"/><stop offset=".37" stop-color="#4f5055" stop-opacity=".012"/>
-   <stop offset="1" stop-color="#4f5055" stop-opacity=".10"/></linearGradient></defs>
-  <path d="M${origin.join(' ')} L${point(mid+span)} A${rx} ${ry} 0 0 0 ${point(mid-span)} Z" fill="url(#coneShade)" stroke="none"/>
-  <ellipse cx="${cx}" cy="540" rx="${rx}" ry="${ry}" fill="#505050" fill-opacity=".04"/>
- </svg>`
-}
-function handles(path=prepared[solo?0:selected]){
+function handles(){
  $('shape').setAttribute('aria-pressed',editing)
  $('shape').textContent=editing?'Done':'Edit path'
  $('hint').textContent=editing?'Drag the orange endpoint inside the oval or reshape a loop.':'Drag a bar to change when a line starts.'
  const l=current()
- const guide=editing?coneGuide():''
- $('handles').innerHTML=editing?guide+[...path.tips,endpoint(l,scene.cone)].map(([x,y],i)=>
+ const cone=projection()
+ $('handles').innerHTML=editing?[...pathFor(l,cone).tips,endpoint(l,cone)].map(([x,y],i)=>
   `<button class="handle" data-node="${i}" aria-label="${i===l.loops?'Endpoint':'Loop '+(i+1)}" style="left:${x/19.2}%;top:${y/10.8}%"></button>`).join(''):''
 }
-function refresh(final=true){
- pause()
+let previousSpans
+function refresh(final=false){
+ if(final)pause()
+ const end=total()
+ const spans=[end-scene.hold,scene.hold]
+ t=final||!previousSpans?end:retime(t,previousSpans,spans)
+ previousSpans=spans
  compile()
- t=final?total():Math.min(total(),t)
- inputs();tracks();handles();paint();save()
+ inputs();tracks();handles();save()
+ if(!playing)paint()
 }
 for(const mode of ['free','surface'])$(mode).onclick=()=>{
  if(scene.cone.mode===mode)return
@@ -261,7 +279,7 @@ $('hex').onchange=e=>{
  e.target.value=current().color
 }
 $('hex').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();e.target.blur()}}
-$('shape').onclick=()=>{editing=!editing;refresh()}
+$('shape').onclick=()=>{editing=!editing;refresh(true)}
 $('solo').onclick=()=>{solo=!solo;editing=false;refresh();play(true)}
 $('add').onclick=()=>{
  checkpoint()
@@ -274,72 +292,43 @@ $('add').onclick=()=>{
  l.start=round(Math.min(60,Math.max(...scene.lines.map(l=>l.start))+.42))
  if(scene.lines.length===1)l.start=round(Math.min(60,current().start+current().duration+.35))
  selected=scene.lines.push(l)-1
- solo=false;editing=true;refresh()
+ solo=false;editing=true;refresh(true)
 }
 $('remove').onclick=()=>{checkpoint();scene.lines.splice(selected,1);selected=Math.min(selected,scene.lines.length-1);refresh()}
 $('redraw').onclick=()=>{checkpoint();current().seed=Math.floor(1+Math.random()*100000);current().edits={};current().wrapEdits={};refresh()}
-$('reset').onclick=()=>{checkpoint();scene=initial();selected=0;solo=editing=false;refresh();play(true)}
+setDefault(key,()=>scene)
+$('reset').onclick=()=>{
+ checkpoint()
+ scene=loadSlideScene(key,true)
+ const saved=savedDefault(key)
+ if(saved)try{scene=parse(JSON.stringify(saved))}catch{}
+ selected=0;solo=editing=false;refresh();play(true)}
 $('undo').onclick=()=>{if(history.length){({scene,selected,solo}=JSON.parse(history.pop()));refresh()}}
 let changing=false
-// While a slider is moving, draw a lightweight vector proof. Rebuild
-// textured marker samples once on release, including for global edits.
-function proof(){
- pause()
- ctx.fillStyle='white'
- ctx.fillRect(0,0,1920,1080)
- let selectedPath
- active().forEach((l,i)=>{
-  const path=pathFor(l,scene.cone)
-  if(solo||i===selected)selectedPath=path
-  ctx.strokeStyle=l.color
-  ctx.lineCap='round'
-  ctx.beginPath()
-  let start=0
-  for(const p of path.points){
-   ctx.lineTo(...p.xy)
-   if((scene.ink.jitter&&p.s-start>=7)||p.s===path.length){
-    ctx.lineWidth=variedWidth((start+p.s)/2,scene.ink.width,scene.ink.jitter,l.seed)
-    ctx.stroke()
-    ctx.beginPath()
-    ctx.moveTo(...p.xy)
-    start=p.s
-   }
-  }
- })
- for(const l of active().filter(l=>l.dot).sort((a,b)=>a.start+a.duration-b.start-b.duration)){
-  const {pixels,left,top,w,h}=paperDot(l,scene.cone)
-  const sprite=new OffscreenCanvas(w,h)
-  sprite.getContext('2d').putImageData(new ImageData(pixels,w,h),0,0)
-  ctx.drawImage(sprite,left,top)
- }
- inputs();handles(selectedPath)
-}
-const useProof=el=>el.type==='range'&&(!(el.dataset.field in scene.ink)||['width','jitter'].includes(el.dataset.field))
 for(const panel of [form,coneTools]){
  panel.addEventListener('input',e=>{
   const el=e.target,k=el.dataset.field
   if(!k||!el.validity.valid)return
   if(!changing){checkpoint();changing=true}
   if(k==='x'||k==='y'){
-   const [x,y]=endpoint(current(),scene.cone)
-   setEndpoint(current(),scene.cone,k==='x'?el.valueAsNumber:x,k==='y'?el.valueAsNumber:y)
+   const [x,y]=endpoint(current(),projection())
+   setEndpoint(current(),projection(),k==='x'?el.valueAsNumber:x,k==='y'?el.valueAsNumber:y)
+  }else if(k in slideUnits){
+   scene.cone[k]=Math.round(el.valueAsNumber/slideUnits[k])
   }else if(!surface()&&(k==='rim'||k==='reach')){
-   current().freeEnd={...endControls(current(),scene.cone),[k]:el.valueAsNumber}
+   current().freeEnd={...endControls(current(),projection()),[k]:el.valueAsNumber}
   }else{
-   const obj=k==='hold'?scene:k in scene.cone?scene.cone:k in scene.ink?scene.ink:current()
+   const obj=k==='hold'?scene:k in scene.ink?scene.ink:current()
    if(k==='rim')obj.wrapPhase??=obj.rim
    obj[k]=el.valueAsNumber
    if(k==='loops'){obj.edits={};obj.wrapEdits={}}
   }
-  if(useProof(el))proof()
-  else refresh()
+  refresh()
  })
  panel.addEventListener('change',e=>{
-  if(changing&&useProof(e.target))refresh()
   changing=false
  })
  panel.addEventListener('focusout',e=>{
-  if(changing&&useProof(e.target))refresh()
   changing=false
   if(e.target.dataset.field)inputs()
  })
@@ -352,7 +341,7 @@ function drag(e,move,finish){
 }
 $('tracks').onclick=e=>{
  const row=e.target.closest('.track')
- if(row&&!e.target.closest('.bar')){selected=+row.dataset.i;editing=true;refresh()}
+ if(row&&!e.target.closest('.bar')){selected=+row.dataset.i;editing=true;refresh(true)}
 }
 $('tracks').onpointerdown=e=>{
  if(!e.target.matches('.bar'))return
@@ -360,20 +349,19 @@ $('tracks').onpointerdown=e=>{
  const unit=fullLength()/row.querySelector('.rail').clientWidth
  selected=+row.dataset.i
  const l=current(),start=l.start
- pause()
  let moved=false
  drag(e,ev=>{
   const dx=ev.clientX-e.clientX
   if(Math.abs(dx)<2&&!moved)return
   if(!moved){checkpoint();moved=true}
   l.start=round(clamp(start+dx*unit,0,60))
-  tracks();inputs()
- },()=>{editing=true;refresh()})
+  refresh()
+ },()=>{if(!moved){editing=true;refresh(true)}})
 }
 $('tracks').onkeydown=e=>{
  if(!e.target.matches('.bar'))return
  selected=+e.target.closest('.track').dataset.i
- if(['Enter',' '].includes(e.key)){e.preventDefault();editing=true;refresh()}
+ if(['Enter',' '].includes(e.key)){e.preventDefault();editing=true;refresh(true)}
  if(['ArrowRight','ArrowLeft'].includes(e.key)){
   e.preventDefault();checkpoint()
   current().start=round(clamp(current().start+(e.key==='ArrowLeft'?-.1:.1),0,60))
@@ -384,18 +372,19 @@ $('handles').onpointerdown=e=>{
  const i=+e.target.dataset.node
  if(!Number.isInteger(i))return
  const l=current(),r=canvas.getBoundingClientRect(),initial=edits()[i]||[0,0]
- const [x,y]=endpoint(l,scene.cone)
+ const cone=projection()
+ const [x,y]=endpoint(l,cone)
  checkpoint()
  drag(e,ev=>{
   const dx=(ev.clientX-e.clientX)*1920/r.width,dy=(ev.clientY-e.clientY)*1080/r.height
-  if(i===l.loops)moveInOval(l,scene.cone,x+dx,y+dy)
+  if(i===l.loops)moveInOval(l,cone,x+dx,y+dy)
   else{
-   const sx=surface()?1:defaultCone.length/scene.cone.length
-   const sy=surface()?1:defaultCone.opening/scene.cone.opening
+   const sx=surface()?1:defaultCone.length/cone.length
+   const sy=surface()?1:defaultCone.opening/cone.strokeOpening
    edits()[i]=[round(clamp(initial[0]+dx*sx,-1900,1900)),round(clamp(initial[1]+dy*sy,-1060,1060))]
   }
-  proof()
- },()=>refresh())
+  refresh()
+ },()=>{})
 }
 $('save').onclick=()=>download(new Blob([JSON.stringify(scene,null,2)],{type:'application/json'}),'line-workshop.json')
 $('load').onclick=()=>$('settings').click()
@@ -407,13 +396,14 @@ $('settings').onchange=async e=>{
   checkpoint();scene=next;selected=0;solo=editing=false
   $('message').textContent=''
   refresh()
- }catch{$('message').textContent='Choose a saved Line Workshop JSON file.'}
+ }catch{$('message').textContent='Choose a saved Lines settings file.'}
  e.target.value=''
 }
 function exportScene(format){
  pause()
- const settings={format,total:total(),lines:active(),cone:scene.cone,ink:scene.ink,width:1920,height:1080,
+ const settings={format,total:total(),lines:drawn(),cone:projection(),ink:scene.ink,width:1920,height:1080,
   transparent:format==='gif'&&$('alpha').checked,mp4Fps:60,gifFps:25,bg:'#ffffff',ball:'#000000'}
+ settings.base=diagram(settings.cone,settings.transparent).base
  const name=solo?'line-'+(selected+1):'line-workshop'
  renderDownload(settings,name)
 }

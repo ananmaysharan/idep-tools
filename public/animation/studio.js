@@ -169,17 +169,27 @@ export function studio(root,{seek,change,checkpoint,repaint}){
  },{passive:false})
  reset.onclick=()=>{orbit=home();repaint()}
  fields.forEach((field,i)=>{
-  field.onfocus=()=>{seek(snapTime(frame.s.path,frame.t));field.value=Math.round(frame.view.eye[i]);field.select()}
+  // Keep editing the same point while the playhead travels past it.
+  let at,original,changed
+  field.onfocus=()=>{
+   at=snapTime(frame.s.path,frame.t)
+   seek(at)
+   original=pose(frame.s,at).eye
+   changed=false
+   field.value=Math.round(original[i])
+   field.select()
+  }
   field.onkeydown=e=>{
-   if(e.key==='Escape')field.value=Math.round(frame.view.eye[i])
+   if(e.key==='Escape'&&changed)change(at,original)
    if(e.key==='Enter'||e.key==='Escape')field.blur()
   }
-  field.onchange=()=>{
+  field.oninput=()=>{
    if(!field.value||!field.validity.valid)return
-   const target=frame.view.eye.slice()
+   if(!changed)checkpoint()
+   changed=true
+   const target=original.slice()
    target[i]=+field.value
-   checkpoint()
-   change(snapTime(frame.s.path,frame.t),target)
+   change(at,target)
   }
   field.onblur=()=>{field.value=Math.round(frame.view.eye[i])}
  })

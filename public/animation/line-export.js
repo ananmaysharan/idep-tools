@@ -17,7 +17,8 @@ export function renderDownload(settings,name){
   $('message').textContent=message
  }
  try{
-  worker=new Worker('./export.js',{type:'module'})
+  const script=settings.future?'./export.js?v=future-6':settings.shots?'./export.js?v=dots-11':settings.slideLayers?'./export.js?v=cone-7':'./export.js'
+  worker=new Worker(script,{type:'module'})
   $('mp4').disabled=$('gif').disabled=true
   $('progress').hidden=false
   $('message').textContent=''

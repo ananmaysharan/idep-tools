@@ -9,7 +9,7 @@ export function defaults(scene){
  return {...matchLines(scene),width:4,dash:24,gap:15,color:defaultColor,order:'sides',
   delay:.45,duration:3.4,hold:1.25}
 }
-export const runtime=o=>Math.round((o.delay+o.duration+o.hold)*100)/100
+export const runtime=o=>Math.round((o.delay+(o.shrink??0)+(o.settle??0)+o.duration+(o.fade??0)+o.hold)*100)/100
 
 // Use the actual Lines compositor once at pen-up, including every sticker.
 // The resulting pixels are immutable for the entire second animation.
@@ -48,8 +48,9 @@ export function schedule(o,paths){
  const split=sides/(sides+paths[2].length)
  const edgeTime=o.duration*split,baseTime=o.duration-edgeTime
  const both=o.order==='together'
- const edge={start:o.delay+(o.order==='base'?baseTime:0),duration:both?o.duration:edgeTime,color:o.color}
- const base={start:o.delay+(o.order==='sides'?edgeTime:0),duration:both?o.duration:baseTime,color:o.color}
+ const start=o.delay+(o.shrink??0)+(o.settle??0)
+ const edge={start:start+(o.order==='base'?baseTime:0),duration:both?o.duration:edgeTime,color:o.color}
+ const base={start:start+(o.order==='sides'?edgeTime:0),duration:both?o.duration:baseTime,color:o.color}
  return [edge,edge,base]
 }
 export function prepareOutline(o,ink){

@@ -5,10 +5,12 @@
 <title>Animation Lab · IDEP Tools</title>
 <link rel="stylesheet" href="/tools.css">
 <link rel="stylesheet" href="lab.css">
+<script>document.documentElement.classList.add('booting');setTimeout(()=>document.documentElement.classList.remove('booting'),1500)</script>
 <header class="tools"><a href="/">Sticker generator</a><a href="/animation/" aria-current="page">Animation Lab</a></header>
 <main>
+ <nav class="row title"><h1><a href="./">Side to side</a><a href="?mode=text">Text morph</a><a href="?mode=zoom">Zoom</a><a href="?mode=transition">Transition</a><a href="?mode=lines">Lines</a><a href="?mode=cone">Cone</a><a href="?mode=dots">Dots</a><a href="?mode=future">Future</a><a href="?mode=subsumption">Subsumption</a></h1></nav>
  <section class="stage">
-  <div class="row title"><h1><a href="./">Side to side</a><a href="?mode=text">Text morph</a><a href="?mode=zoom">Zoom</a><a href="?mode=lines">Lines</a><a href="?mode=cone">Cone</a><a href="?mode=line-zoom">Line zoom</a><a href="?mode=long-cone">Long cone</a><a href="?mode=dots">Dots</a></h1><span class="dimensions"><input form="controls" id="width" type="number" aria-label="Canvas width" min="64" max="3840" step="2" value="1920"> × <input form="controls" id="height" type="number" aria-label="Canvas height" min="64" max="3840" step="2" value="1080"> px</span></div>
+  <div class="toolbar"><span class="dimensions"><input form="controls" id="width" type="number" aria-label="Canvas width" min="64" max="3840" step="2" value="1920"> × <input form="controls" id="height" type="number" aria-label="Canvas height" min="64" max="3840" step="2" value="1080"> px</span></div>
   <div class="preview"><canvas width="1920" height="1080" aria-label="Ball moving from side to side"></canvas></div>
   <div class="transport">
    <button id="play" aria-label="Pause"><svg viewBox="0 0 20 20"><path d="M5 3h3v14H5zm7 0h3v14h-3z"/></svg></button>
@@ -41,7 +43,7 @@
  </section>
  <form id="controls">
   <section>
-   <div class="row"><h2 id="modeTitle">Motion</h2><button type="button" id="edit">Edit JSON</button><button type="button" id="copy" aria-live="polite">Copy params</button><button type="reset">Reset</button></div>
+   <div class="row"><h2 id="modeTitle">Motion</h2><button type="button" id="setDefault" aria-live="polite">Set as default</button><button type="reset">Reset</button></div>
    <div class="textOnly editor">
     <label class="row">Block<select id="block"></select></label>
     <label>Heading<input id="heading" maxlength="80" value="Produce"></label>
@@ -70,7 +72,9 @@ Demonstrate</textarea></label>
    <svg id="spacing" viewBox="0 0 290 28" aria-label="Ball positions at equal time intervals"></svg>
    <div class="slider"><label for="travelValue">Travel</label><input id="travel" type="range" aria-label="Travel slider" min="0" max="100" step="0.1" value="60"><span><input type="number" id="travelValue" min="0" max="100" step="0.1" value="60"> %</span></div>
    <div class="slider"><label for="sizeValue">Diameter</label><input id="size" type="range" aria-label="Diameter slider" min="1" max="1080" step="1" value="40"><span><input type="number" id="sizeValue" min="1" max="1080" step="1" value="40"> px</span></div>
+   <label class="check trail"><input type="checkbox" id="trail">Trail</label>
    </div>
+   <div class="row params"><button type="button" id="edit">Edit JSON</button><button type="button" id="copy" aria-live="polite">Copy params</button></div>
   </section>
   <section class="ballOnly">
    <h2>Colors</h2>
@@ -79,7 +83,6 @@ Demonstrate</textarea></label>
    <div class="row"><label for="bgHex">Background</label><span class="color"><input id="bgHex" type="text" spellcheck="false" maxlength="7" pattern="#?[A-Fa-f0-9]{6}"><input type="color" aria-label="Background picker" id="bg" value="#ffffff"></span></div>
   </section>
   <section class="ballOnly">
-   <label class="check trail"><input type="checkbox" id="trail">Trail</label>
    <div class="row"><h2>Export</h2><button id="history" type="button" disabled>History</button></div>
    <div id="saveWarning" role="status"></div>
    <label class="row">MP4 size<select id="mp4Scale"><option value="1">1×</option><option value="2">2×</option></select></label>
@@ -99,17 +102,22 @@ Demonstrate</textarea></label>
 </dialog>
 <script type="module">
 const mode=new URLSearchParams(location.search).get('mode')
-if(['lines','cone','line-zoom','long-cone','dots'].includes(mode)){
+if(['lines','cone','dots','future','subsumption'].includes(mode)){
  document.body.classList.add('lineMode')
  document.querySelectorAll('.ballOnly,.textOnly,.dimensions,.frame,#fileError,dialog').forEach(el=>el.remove())
- if(mode==='line-zoom')await import('./line-zoom.js')
- else if(mode==='dots')await import('./dots.js')
- else if(mode==='cone'||mode==='long-cone')await import('./cone.js')
+ if(mode==='subsumption')await import('./subsumption.js')
+ else if(mode==='future')await import('./future.js?v=future-6')
+ else if(mode==='dots')await import('./dots.js?v=dots-11')
+ else if(mode==='cone')await import('./cone.js?v=cone-7')
  else await import('./lines.js')
 }else if(mode==='zoom'){
  document.body.classList.add('zoomMode')
  document.querySelectorAll('.ballOnly,.textOnly,.dimensions,.frame,#fileError,dialog').forEach(el=>el.remove())
  await import('./zoom.js')
+}else if(mode==='transition'){
+ document.body.classList.add('zoomMode','transitionMode')
+ document.querySelectorAll('.ballOnly,.textOnly,.dimensions,.frame,#fileError,dialog').forEach(el=>el.remove())
+ await import('./transition.js')
 }else if(mode==='text'){
  document.body.classList.add('textMode')
  document.querySelectorAll('.ballOnly,.dimensions,.preview,.transport,.frame,#fileError').forEach(el=>el.remove())
@@ -118,5 +126,6 @@ if(['lines','cone','line-zoom','long-cone','dots'].includes(mode)){
  document.querySelectorAll('.textOnly').forEach(el=>el.remove())
  await import('./lab.js')
 }
+document.documentElement.classList.remove('booting')
 </script>
 </html>

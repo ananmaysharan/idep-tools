@@ -239,7 +239,7 @@ function draws(blocks){
  }
 }
 // Grow short chains from isolated dots, keeping unrelated chains apart.
-function arrange(w,h,d,count,group){
+function arrange(w,h,d,count,group,origin){
  const pattern=patterns[index-1]
  const rand=draws(pattern.positions), ink=draws(pattern.inks), dots=[]
  const pickColor=()=>colors[Math.floor(ink()*colors.length)]
@@ -252,7 +252,8 @@ function arrange(w,h,d,count,group){
   const length=Math.min(count-dots.length,rand()<group?2+Math.floor(rand()**3*3):1)
   const angle=rand()*2*Math.PI
   for(let attempt=0;attempt<100;attempt++){
-   let x=d*(.56+rand()*(w/d-1.12)), y=d*(.56+rand()*(h/d-1.12))
+   const [u,v]=origin?origin(rand):[rand(),rand()]
+   let x=d*(.56+u*(w/d-1.12)), y=d*(.56+v*(h/d-1.12))
    if(attempt>=75){
     let nearest=Infinity
     for(const p of dots)nearest=Math.min(nearest,(p.x-x)**2+(p.y-y)**2)

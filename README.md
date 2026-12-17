@@ -12,6 +12,10 @@ The `tools` Worker in the `idep` Cloudflare account serves static files from `pu
 
 The former Workers `idep` and `idep-tools` in the personal account redirect old links. To change their destination, edit `legacy/redirect.js` and deploy with `npx wrangler deploy --config legacy/wrangler.jsonc --name <worker-name>` for each former Worker in the personal account.
 
+## Live writing
+
+Run `node live/server.mjs` and open [Live writing](http://127.0.0.1:8766/) to build the cover slide with a Neo pen and spoken font commands. See the [local setup and rehearsal guide](live/README.md).
+
 ## [Animation Lab](https://tools.idep.workers.dev/animation/)
 
 Side to side animates one ball over a full round trip. Travel is a percentage of the width available after subtracting the diameter. Preview and export share the motion function in `public/animation/motion.js`.

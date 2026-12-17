@@ -1,7 +1,8 @@
-type Tile = {x:number,y:number,size:number,color:string,png:Uint8Array}
+type Tile = {x:number,y:number,size:number,color:string,finish:Finish,png:Uint8Array}
 type Placed = Omit<Tile,'png'> & {hash:string}
 type Job = {page:PageNode,slide:SlideNode|null,width:number,height:number,count:number,alpha:number,items:Placed[]}
-type RequestMessage = {type:'place',sticker:Single} | {type:'ready'|'abort'|'fit'} | {type:'start',width:number,height:number,count:number,alpha:number} | {type:'batch',items:Tile[]}
+type Cutouts = {type:'cutouts',width:number,height:number,color:string,png:Uint8Array}
+type RequestMessage = Cutouts | {type:'resize',id:string,hash:string,diameter:number,finish:Finish,png:Uint8Array} | {type:'place',sticker:Single} | {type:'ready'|'abort'|'fit'} | {type:'start',width:number,height:number,count:number,alpha:number} | {type:'batch',items:Tile[]}
 const slides=figma.editorType==='slides'
 figma.showUI(__html__,{width:382,height:728,themeColors:true})
 let job:Job|null=null
@@ -43,6 +44,7 @@ function insert(j:Job){
    dot.y=tile.y
    dot.opacity=j.alpha
    dot.fills=[{type:'IMAGE',imageHash:tile.hash,scaleMode:'FILL'}]
+   saveFinish(dot,tile.finish)
    layers.push(dot)
   }
   page.selection=[parentNode]
@@ -95,29 +97,95 @@ function fitPattern(){
  figma.currentPage.selection=[frame]
  figma.commitUndo()
 }
-type Single = {key:string,color:string,size:number,alpha:number,png?:string,hash?:string}
+// Shared data also works for local development manifests without a plugin ID.
+type Finish = {
+ color:string, base:number, grain:number, shadow:number, direction:number, variation:number,
+ seed:number, lightSeed:number
+}
+type Single = {key:string,finish:Finish,diameter:number,alpha:number,png?:Uint8Array,hash?:string}
+function validFinish(f:Finish){
+ return f && /^#[0-9a-f]{6}$/i.test(f.color) && Number.isInteger(f.base) && f.base>=40 && f.base<=250 &&
+  [f.grain,f.shadow,f.variation].every(v=>Number.isFinite(v)&&v>=0&&v<=1) &&
+  Number.isFinite(f.direction)&&f.direction>=0&&f.direction<=2*Math.PI &&
+  [f.seed,f.lightSeed].every(n=>Number.isInteger(n)&&n>=0&&n<=4294967295)
+}
+function stickerSize(finish:Finish,diameter:number){
+ if(!validFinish(finish)||!Number.isInteger(diameter)||diameter<40||diameter>1920)
+  throw Error('Choose a diameter from 40 to 1920 px.')
+ // The image includes a transparent margin for the shadow.
+ return diameter*(finish.base+20)/finish.base
+}
+function makeImage(png?:Uint8Array){
+ if(!png||!png.length||png.length>4096*4096*4+65536)throw Error('Invalid sticker image.')
+ return figma.createImage(png).hash
+}
+function saveFinish(dot:RectangleNode,finish:Finish){
+ dot.setSharedPluginData('idep','sticker',JSON.stringify(finish))
+}
+function selectedSticker(){
+ const selection=figma.currentPage.selection
+ const dot=selection[0]
+ if(selection.length!==1||dot.type!=='RECTANGLE'||dot.locked)return null
+ const fills=dot.fills
+ if(fills===figma.mixed||fills.length!==1||fills[0].type!=='IMAGE'||!fills[0].imageHash)return null
+ const stored=dot.getSharedPluginData('idep','sticker')
+ let finish:Finish|null=null
+ if(stored){
+  try{finish=JSON.parse(stored)}catch{return null}
+  if(!finish||!validFinish(finish))return null
+ }
+ // Prior versions stored only the color in the layer name.
+ const color=finish?.color||/^(?:Sticker|Dot \d+) · (#[0-9a-f]{6})$/i.exec(dot.name)?.[1]
+ if(!color)return null
+ const diameter=finish?dot.width*finish.base/(finish.base+20):dot.width-20
+ return {dot,paint:fills[0],info:{id:dot.id,hash:fills[0].imageHash,color,finish,diameter:Math.round(diameter)}}
+}
+function sendSelection(){
+ figma.ui.postMessage({type:'selection',selected:selectedSticker()?.info||null,canFit:!!selectedPattern()})
+}
+function resizeSticker(id:string,hash:string,diameter:number,finish:Finish,png:Uint8Array){
+ const selected=selectedSticker()
+ if(!selected||selected.info.id!==id||selected.info.hash!==hash||selected.info.color!==finish.color)
+  throw Error('Selection changed. Choose a sticker and try again.')
+ const {dot,paint}=selected
+ const side=stickerSize(finish,diameter)
+ const imageHash=makeImage(png)
+ const {width,height,relativeTransform:transform}=dot
+ const [[a,b,x],[c,d,y]]=transform
+ const dx=(width-side)/2,dy=(height-side)/2
+ try{
+  dot.resizeWithoutConstraints(side,side)
+  // Translate in the layer's local axes so even rotated stickers stay centered.
+  dot.relativeTransform=[[a,b,x+a*dx+b*dy],[c,d,y+c*dx+d*dy]]
+  dot.fills=[{...paint,imageHash}]
+  saveFinish(dot,finish)
+ }catch(err){
+  dot.resizeWithoutConstraints(width,height)
+  dot.relativeTransform=transform
+  dot.fills=[paint]
+  throw err
+ }
+ figma.commitUndo()
+}
 function placeSticker(data:Single){
- if(!data||!/^#[0-9a-f]{6}$/i.test(data.color)||!Number.isInteger(data.size)||data.size<60||data.size>270||
-    !(data.alpha>0&&data.alpha<=1))throw Error('Invalid sticker.')
+ const size=stickerSize(data.finish,data.diameter)
+ if(!(data.alpha>0&&data.alpha<=1))throw Error('Check sticker opacity.')
  const page=figma.currentPage
  const slide=slides?activeSlide(page):null
  if(slides&&!slide)throw Error('Open a slide first.')
  const target=slide||page
  const {x,y}=slide?{x:slide.width/2,y:slide.height/2}:figma.viewport.center
- let hash=data.hash
- if(!hash){
-  if(!data.png||data.png.length>2000000)throw Error('Invalid sticker image.')
-  hash=figma.createImage(figma.base64Decode(data.png)).hash
- }
+ const hash=data.hash||makeImage(data.png)
  const dot=figma.createRectangle()
  try{
   target.appendChild(dot)
-  dot.resize(data.size,data.size)
-  dot.x=x-data.size/2
-  dot.y=y-data.size/2
-  dot.name='Sticker · '+data.color
+  dot.resize(size,size)
+  dot.x=x-size/2
+  dot.y=y-size/2
+  dot.name='Sticker · '+data.finish.color
   dot.opacity=data.alpha
   dot.fills=[{type:'IMAGE',imageHash:hash,scaleMode:'FILL'}]
+  saveFinish(dot,data.finish)
   page.selection=[dot]
   figma.commitUndo()
  }catch(err){
@@ -126,15 +194,74 @@ function placeSticker(data:Single){
  }
  return hash
 }
+function validSize(width:number,height:number){
+ if(width===1920&&height===1080)return true
+ return !slides&&['1600x1600','1600x2320','2320x1600'].includes(width+'x'+height)
+}
+function insertCutouts({width,height,png,color}:Cutouts){
+ if(!validSize(width,height)||!/^#[0-9a-f]{6}$/i.test(color))throw Error('Check the frame size and color.')
+ const page=figma.currentPage
+ const slide=slides?activeSlide(page):null
+ if(slides&&!slide)throw Error('Open a slide first.')
+ const selected=page.selection.length===1?page.selection[0]:null
+ const match=selected&&selected.width===width&&selected.height===height?selected:null
+ const hash=makeImage(png)
+ const overlay=figma.createRectangle()
+ try{
+  overlay.name='Cutouts · '+color
+  overlay.resize(width,height)
+  overlay.fills=[{type:'IMAGE',imageHash:hash,scaleMode:'FILL'}]
+  // Insert directly above a full-bleed photo, keeping foreground titles in front.
+  const parent=match?.parent
+  if(match?.type==='RECTANGLE'&&parent&&match.rotation===0&&
+     (slide?parent===slide&&match.x===0&&match.y===0:
+      parent.type==='PAGE'||(parent.type==='FRAME'&&parent.layoutMode==='NONE'))){
+   parent.insertChild(parent.children.indexOf(match)+1,overlay)
+   overlay.x=match.x
+   overlay.y=match.y
+  }else if(slide||match?.type==='FRAME'&&match.layoutMode==='NONE'){
+   const target=slide||match as FrameNode
+   target.appendChild(overlay)
+   overlay.x=0
+   overlay.y=0
+  }else{
+   page.appendChild(overlay)
+   overlay.x=Math.round(figma.viewport.center.x-width/2)
+   overlay.y=Math.round(figma.viewport.center.y-height/2)
+  }
+  if(!slides)overlay.exportSettings=[{format:'PNG',constraint:{type:'SCALE',value:1},suffix:''}]
+  page.selection=[overlay]
+  figma.commitUndo()
+ }catch(err){
+  if(!overlay.removed)overlay.remove()
+  throw err
+ }
+}
+figma.on('selectionchange',sendSelection)
 figma.ui.onmessage=(m:RequestMessage & {request:string})=>{
  const request=m.request
  try{
-  if(m.type==='place'){
-   const hash=placeSticker(m.sticker)
-   figma.ui.postMessage({request,type:'placed',key:m.sticker.key,hash})
+  if(m.type==='cutouts'){
+   insertCutouts(m)
+   figma.ui.postMessage({request,type:'cutoutPlaced'})
    return
   }
-  if(m.type==='ready'){figma.ui.postMessage({request,type:'mode',slides,canFit:!!selectedPattern()});return}
+  if(m.type==='resize'){
+   resizeSticker(m.id,m.hash,m.diameter,m.finish,m.png)
+   figma.ui.postMessage({request,type:'resized'})
+   sendSelection()
+   return
+  }
+  if(m.type==='place'){
+   const hash=placeSticker(m.sticker)
+   figma.ui.postMessage({request,type:'placed',key:m.sticker.key,diameter:m.sticker.diameter,hash})
+   return
+  }
+  if(m.type==='ready'){
+   figma.ui.postMessage({request,type:'mode',slides})
+   sendSelection()
+   return
+  }
   if(m.type==='fit'){
    fitPattern()
    figma.ui.postMessage({request,type:'done'})
@@ -146,16 +273,15 @@ figma.ui.onmessage=(m:RequestMessage & {request:string})=>{
    const slide=slides?activeSlide(page):null
    if(slides&&!slide)throw Error('Open one slide, then insert the pattern.')
    if(!Number.isInteger(m.count)||m.count<1||m.count>250||!(m.alpha>0&&m.alpha<=1)||
-    !['1920x1080','1600x1600','1600x2320','2320x1600'].includes(m.width+'x'+m.height)||
-    (slides&&(m.width!==1920||m.height!==1080)))throw Error('Check the pattern size, count and opacity.')
+    !validSize(m.width,m.height))throw Error('Check the pattern size, count and opacity.')
    job={page,slide:slide||null,width:m.width,height:m.height,count:m.count,alpha:m.alpha,items:[]}
   }else if(m.type==='batch'){
    if(!job||!m.items.length||m.items.length>8||m.items.length+job.items.length>job.count)throw Error('Try inserting the pattern again.')
    for(const t of m.items){
     if(!(t.size>=40&&t.size<=280&&t.x>=-16&&t.x<=job.width&&t.y>=-16&&t.y<=job.height)||
-      !/^#[0-9a-f]{6}$/i.test(t.color)||!t.png.length||t.png.length>1500000)throw Error('Invalid sticker data.')
+      !validFinish(t.finish)||t.finish.color!==t.color||t.finish.base+20!==t.size||!t.png.length||t.png.length>1500000)throw Error('Invalid sticker data.')
     const hash=figma.createImage(t.png).hash
-    job.items.push({x:t.x,y:t.y,size:t.size,hash,color:t.color})
+    job.items.push({x:t.x,y:t.y,size:t.size,hash,color:t.color,finish:t.finish})
    }
    if(job.items.length===job.count){
     insert(job)

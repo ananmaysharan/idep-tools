@@ -1,3 +1,4 @@
+import {retime} from './playback.js'
 import {clamp} from './line-scene.js'
 
 export const sliders=list=>list.map(([id,label,min,max,step,unit])=>{
@@ -6,15 +7,15 @@ export const sliders=list=>list.map(([id,label,min,max,step,unit])=>{
  <span><input type="number" aria-label="${label}" id="${id}" ${attr} required>${unit}</span></label>`
 }).join('')
 
-export const exportPanel=` <section><div class="row"><h2>Export</h2><span class="note">1920 × 1080</span></div>
+export const exportPanel=` <section><div class="row"><h2>Export</h2></div>
   <label class="check"><input id="alpha" type="checkbox">Transparent GIF</label>
   <div class="actions"><button id="mp4">↓ MP4</button><button id="gif">↓ GIF</button></div>
   <div id="progress" hidden><span role="status"></span><button id="cancel">Cancel</button></div>
   <div id="message" role="status"></div></section>`
 
-export function transport(runtime,render,preview){
+export function transport(runtime,render,preview,spans=()=>[runtime()]){
  const $=id=>document.getElementById(id)
- let playing=false,t=0,frame,last
+ let playing=false,t=0,frame,last,previous
  function paint(){
   const total=runtime(),fraction=t/total
   render(t)
@@ -41,6 +42,7 @@ export function transport(runtime,render,preview){
  }
  function play(from=t){
   pause()
+  previous=spans()
   t=from>=runtime()?0:from
   playing=true
   $('play').setAttribute('aria-label','Pause')
@@ -49,7 +51,14 @@ export function transport(runtime,render,preview){
   last=performance.now()
   frame=requestAnimationFrame(tick)
  }
- function seek(value){pause();t=clamp(value,0,runtime());paint()}
+ function seek(value){pause();previous=spans();t=clamp(value,0,runtime());paint()}
+ // Edits preserve the play state and progress within the current phase.
+ function refresh(){
+  const next=spans()
+  t=clamp(retime(t,previous,next),0,runtime())
+  previous=next
+  if(!playing)paint()
+ }
  $('play').onclick=()=>playing?pause():play()
  $('restart').onclick=()=>play(0)
  $('first').onclick=()=>seek(0)
@@ -61,5 +70,5 @@ export function transport(runtime,render,preview){
   if(e.code==='Space'){e.preventDefault();$('play').click()}
   if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();seek(t+(e.key==='ArrowLeft'?-1:1)/60)}
  })
- return {play,pause,seek}
+ return {play,pause,seek,refresh}
 }

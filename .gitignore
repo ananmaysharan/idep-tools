@@ -8,3 +8,6 @@
 # Local workshop previews
 /preview/Line-Workshop.html
 /preview/Lines.mp4
+
+/live/.readers/
+/live/__pycache__/

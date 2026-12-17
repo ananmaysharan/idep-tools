@@ -1,4 +1,5 @@
-import {defaults,textStoreKey,savedText} from './blocks.js'
+import {defaults,textStoreKey,savedText,headingStyle,wordStyle} from './blocks.js'
+import {savedDefault,setDefault,defaultButton} from './defaults.js'
 import {TextMorph} from './vendor/torph.mjs'
 import {mask} from './vendor/torph-mask.mjs'
 import {roll} from './vendor/torph-roll.mjs'
@@ -43,6 +44,11 @@ function lineTransition(effects,amount){
 
 const $=id=>document.getElementById(id)
 const composition=$('composition')
+// The blocks' type is shared with Zoom, which draws the same blocks.
+composition.style.setProperty('--heading-weight',headingStyle.weight)
+composition.style.setProperty('--word-weight',wordStyle.weight)
+composition.style.setProperty('--word-color',wordStyle.color)
+composition.style.setProperty('--word-scale',wordStyle.scale+'em')
 const pills=[...$('effects').querySelectorAll('button')]
 const defaultEffects=()=>new Set(['blur'])
 let effects=defaultEffects()
@@ -57,7 +63,7 @@ for(const pill of pills)pill.onclick=()=>{
 const fields=['fontSize','leading','tracking','hold','morph','blurPx']
 const fresh=()=>defaults.map(([heading,...words])=>({heading,words}))
 let data=fresh(),selected=0,playing=!matchMedia('(prefers-reduced-motion: reduce)').matches
-let timer,copyTimer,due=0,speed=1
+let timer,copyTimer,due=0,speed=1,cycle=0
 function syncSpeed(){
  const slider=$('speed')
  speed=+slider.value
@@ -147,6 +153,8 @@ function advance(){
   schedule()
 }
 function redraw(restart=false){
+ const remaining=restart||!cycle?1:Math.max(0,(due-performance.now())*speed/cycle)
+ cycle=1000*(+$('hold').value + +$('morph').value)
  syncSpeed()
  for(const pill of pills){
   const active=effects.has(pill.dataset.effect)
@@ -159,7 +167,7 @@ function redraw(restart=false){
  composition.style.setProperty('--leading',+$('leading').value/100)
  composition.style.setProperty('--tracking',+$('tracking').value/100+'em')
  blocks.forEach((b,i)=>{if(restart)b.index=0;mount(i)})
- schedule()
+ schedule(remaining*cycle)
 }
 $('block').onchange=()=>select(+$('block').value)
 $('heading').oninput=()=>{data[selected].heading=$('heading').value;title(selected);save()}
@@ -167,17 +175,21 @@ $('words').oninput=()=>{
  data[selected].words=$('words').value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean)
  blocks[selected].index=0
  mount(selected)
- schedule()
  save()
 }
 for(const id of fields){
  const input=$(id)
  input.required=true
- input.onchange=()=>{
-  if(!input.reportValidity()){input.value=input.defaultValue}
+ let last=input.value
+ input.onfocus=()=>{last=input.value}
+ input.oninput=()=>{
+  if(!input.validity.valid)return
+  last=input.value
   redraw()
   save()
  }
+ input.onblur=()=>{if(!input.validity.valid)input.value=last}
+ input.onkeydown=e=>{if(e.key==='Enter')input.blur()}
 }
 $('pause').onclick=()=>{playing=!playing;schedule()}
 $('restartText').onclick=()=>{playing=true;redraw(true)}
@@ -189,9 +201,12 @@ $('solo').onclick=()=>{
 }
 $('controls').onsubmit=e=>e.preventDefault()
 $('controls').onreset=()=>setTimeout(()=>{
- try{localStorage.removeItem(textStoreKey)}catch{}
- effects=defaultEffects();data=fresh();select(0);redraw(true)
+ const saved=savedDefault(textStoreKey)
+ try{saved?localStorage.setItem(textStoreKey,JSON.stringify(saved)):localStorage.removeItem(textStoreKey)}catch{}
+ effects=defaultEffects();data=fresh()
+ restore();syncSpeed();select(0);redraw(true)
 },0)
+setDefault(textStoreKey,()=>JSON.parse(params()))
 // Keep everything across reloads; the Zoom shot reads the blocks too.
 function save(){
  try{localStorage.setItem(textStoreKey,params())}catch{}

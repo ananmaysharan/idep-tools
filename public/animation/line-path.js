@@ -36,11 +36,15 @@ export function layer(i){
   start:i?+(4.45+(i-1)*.42).toFixed(2):0,duration:i?+(3.45+.33*Math.sin(i*7)).toFixed(2):4.1,
   seed:i*317,variation:72,scale:100,edits:{}}
 }
-function freePath(line){
+function freePath(line,slide){
  const {loops,seed,x,y,edits}=line
  const rand=random(seed),amount=line.variation/100
  const scaleX=(x-origin[0])/529,scaleY=Math.min(2.84,scaleX*1.2)
  const sway=seed?amount:0
+ // A separate seeded stream keeps the same gestures on replay and export.
+ const explore=slide&&sway?random(Math.imul(seed,0x9e3779b1)):null
+ const freedom=Math.min(1,sway/.72)
+ const halfSpan=u=>u*defaultCone.opening/2*slide.opening/slide.strokeOpening
  const drift=y-origin[1]+154*scaleY
  const transform=([u,v])=>[origin[0]+(u-191)*scaleX,
   origin[1]+(v-496)*scaleY+drift*((u-191)/529)]
@@ -65,26 +69,74 @@ function freePath(line){
   const size=line.scale/100*growth
   const h=(cross[1]-tip[1])
   const targetH=mix(86,seed?mix(h,46+pos*62,.55):h,Math.min(1,amount/.72))
-  const height=Math.min((center[1]-26)/scaleY,targetH*size*Math.sqrt(widthFactor)*(1+sway*rand()*.39))
+  let height=Math.min((center[1]-26)/scaleY,targetH*size*Math.sqrt(widthFactor)*(1+sway*rand()*.39))
   const spread=widthFactor*size*(1+sway*rand()*.4)*Math.sqrt(targetH/h)
-  const slant=sway*rand()*.26
+  let slant=sway*rand()*.26
+  if(slide){
+   // Lean the first turns toward the rim, easing back to the original hand.
+   const early=clamp(1-pos/.68,0,1)
+   center[0]+=55*early
+   const axisY=axis((center[0]-origin[0])/defaultCone.length)
+   center[1]=mix(center[1],axisY+6,early)
+   slant-=early*.24
+   height*=1-.55*early-(i===1 ? .09 : 0)
+  }
+  let direction=1
+  if(explore){
+   // Spread crossings along the cone and throw loops to either side of its axis.
+   const station=(i+.58+.48*explore())/(loops+.24)
+   const fraction=clamp(station,.09,.89)
+   center[0]=mix(center[0],origin[0]+fraction*defaultCone.length,freedom)
+   const span=halfSpan(fraction)
+   const level=explore()*(i ? .66 : .7)
+   center[1]=mix(center[1],axis(fraction)+level*span,freedom)
+   if(i?explore()<(level*.7+.28)*freedom:level>0)direction=-1
+   height*=(1+.35*freedom*explore())*(i?1:1+.65*freedom)
+   slant-=explore()*freedom*(i ? .62 : .14)
+  }
   const offset=edits[i]||[0,0]
   const tipX=center[0]+((tip[0]-cross[0])*spread+slant*(tip[1]-cross[1]))*scaleX
+  if(explore){
+   // Fit the unedited crown at its actual horizontal position after leaning.
+   const f=(tipX-origin[0])/defaultCone.length
+   // Let the early turns breathe beyond the narrow tip of the diagram.
+   const margin=freedom*42*clamp(1-f/.55,0,1)
+   const room=halfSpan(f)*.97+margin+direction*(center[1]-axis(f))
+   height=Math.min(height,Math.max(15,room)/scaleY)
+  }
   const dx=clamp(offset[0],22-tipX,1898-tipX)
-  const dy=clamp(offset[1],22-center[1]+height*scaleY,height*scaleY-14)
+  const tipY=center[1]-direction*height*scaleY
+  const dy=direction>0?clamp(offset[1],22-tipY,center[1]-14-tipY)
+   :clamp(offset[1],center[1]+14-tipY,1058-tipY)
   const map=p=>{
    const [px,py]=sub(p,cross)
    const lift=-py/h
    const vx=(px*spread+slant*py)*scaleX
-   return [center[0]+vx+lift*dx,center[1]-lift*(height*scaleY-dy)]
+   return [center[0]+vx+lift*dx,center[1]-lift*(direction*height*scaleY-dy)]
   }
   const [A,B,T,C,D]=[a,b,tip,c,d].map(map)
+  if(slide?.loopScale){
+   // Scale a complete gesture about its station before joining the
+   // strokes. This keeps the crossing closed and the loop proportional.
+   const station=(center[0]-origin[0])/defaultCone.length
+   const factor=slide.loopScale(station),cx=center[0],cy=axis(station)
+   for(const point of [center,A,B,T,C,D]){
+    point[0]=mix(cx,point[0],factor)
+    point[1]=mix(cy,point[1],factor)
+   }
+  }
   tips.push(T)
   knots.push({center,A,B,T,C,D,inTime,topTime,outTime})
  }
  let prev=origin,time=0
  function curve(a,b,end,seconds){
-  const inside=([u,v])=>[clamp(u,10,1910),clamp(v,10,1070)]
+  const inside=([u,v])=>{
+   if(explore){
+    const f=(u-origin[0])/defaultCone.length,r=halfSpan(f)+freedom*35*clamp(1-f/.55,0,1)
+    v=clamp(v,axis(f)-r,axis(f)+r)
+   }
+   return [clamp(u,10,1910),clamp(v,10,1070)]
+  }
   segments.push({p:prev,a:inside(a),b:inside(b),end,start:time,stop:time+seconds})
   time+=seconds
   prev=end
@@ -95,13 +147,13 @@ function freePath(line){
   const gap=distance(center,prev)
   const join=i?inTime-knots[i-1].outTime:inTime
   const beat=join>0&&join<.55?join:.36
-  if(!i)curve(plus(prev,[gap*.22,-gap*.15]),along(center,A,-.31*gap),center,beat)
+  if(!i)curve(plus(prev,[gap*.22,-gap*(slide ? .035 : .15)]),along(center,A,-.31*gap),center,beat)
   else{
    const last=knots[i-1]
    const reach=clamp(gap*.48,18,170)
-   // Leave the first bowl deep, then barely dip before the final flick.
+   // On the slide, shorten the first downswing to clear the lower edge.
    const sag=[0,1.13,.65,.51,.46][Math.min(i,4)]*(1+rand()*sway*.25)*(seed ? .65+.45*i/loops:1)
-   curve(along(prev,last.D,-reach*sag*1.47),along(center,A,-reach*.85),center,beat)
+   curve(along(prev,last.D,-reach*sag*(slide&&i===1 ? .72 : 1.47)),along(center,A,-reach*.85),center,beat)
   }
   const tempo=1+.13*sway*rand()
   curve(A,B,T,(topTime-inTime)*tempo)
@@ -136,7 +188,7 @@ function freePath(line){
   p.t=sum/(2*r+1)
   // Low frequency hand drift is anchored to the stroke, never the clock.
   const k=p.s+seed
-  const amp=amount*Math.min(1,p.s/18,(length-p.s)/18)
+  const amp=amount*Math.min(1,p.s/(slide?45:18),(length-p.s)/18)
   p.xy=plus(p.xy,[Math.sin(k*.037)+.3*Math.sin(k*.138),
    1.35*Math.sin(k*.043)+.37*Math.sin(k*.18)],amp)
  }
@@ -145,15 +197,17 @@ function freePath(line){
 
 // Free strokes stay in the original notebook space. Resize about the
 // sloping centerline so the pen-down point never moves.
-const axis=u=>mix(origin[1],540,u)
+const axis=(u,tip=origin)=>mix(tip[1],540,u)
+const aspect=cone=>cone.depth===undefined?baseAspect:cone.depth/100
 function project([x,y],cone){
  const u=(x-origin[0])/defaultCone.length
- return [clamp(origin[0]+cone.length*u,10,1910),
-  clamp(axis(u)+(y-axis(u))*cone.opening/defaultCone.opening,10,1070)]
+ const tip=cone.tip??origin
+ return [clamp(tip[0]+cone.length*u,10,1910),
+  clamp(axis(u,tip)+(y-axis(u))*(cone.strokeOpening??cone.opening)/defaultCone.opening,10,1070)]
 }
 export function rimPoint(cone,degrees,reach=100){
  const a=degrees*Math.PI/180,r=cone.opening/2*(reach/100)
- return [origin[0]+cone.length+baseAspect*r*Math.cos(a),540+r*Math.sin(a)]
+ return [(cone.tip??origin)[0]+cone.length+aspect(cone)*r*Math.cos(a),540+r*Math.sin(a)]
 }
 function notebookEnd(line,cone){
  const [x,y]=project([line.x,line.y],cone)
@@ -165,7 +219,7 @@ export function endpoint(line,cone){
  return notebookEnd(line,cone)
 }
 function polar(cone,x,y,previous){
- const dx=(x-origin[0]-cone.length)/baseAspect,dy=y-540
+ const dx=(x-(cone.tip??origin)[0]-cone.length)/aspect(cone),dy=y-540
  const reach=Math.min(100,Math.round(200*Math.hypot(dx,dy)/cone.opening))
  const rim=reach?(Math.round(Math.atan2(dy,dx)*180/Math.PI)+360)%360:previous
  return {rim,reach}
@@ -185,9 +239,10 @@ export function setEndpoint(line,cone,x,y){
  if(cone.mode==='surface')moveInOval(line,cone,x,y)
  else{
   delete line.freeEnd
-  const u=(clamp(Math.round(x),400,1908)-origin[0])/cone.length
+  const tip=cone.tip??origin
+  const u=(clamp(Math.round(x),400,1908)-tip[0])/cone.length
   line.x=origin[0]+u*defaultCone.length
-  line.y=axis(u)+(clamp(Math.round(y),12,1068)-axis(u))*defaultCone.opening/cone.opening
+  line.y=axis(u)+(clamp(Math.round(y),12,1068)-axis(u,tip))*defaultCone.opening/(cone.strokeOpening??cone.opening)
  }
 }
 export function pathFor(line,cone=defaultCone){
@@ -195,14 +250,15 @@ export function pathFor(line,cone=defaultCone){
  // An endpoint dragged beyond a reduced cone can be outside the original
  // 1920 × 1080 notebook. Fit that stroke before applying the slide bounds.
  const x=clamp(line.x,400,1908),y=clamp(line.y,12,1068)
- const path=freePath({...line,x,y})
+ const path=freePath({...line,x,y},cone.strokeOpening?cone:null)
  const end=notebookEnd(line,cone)
- const unchanged=x===end[0]&&y===end[1]&&cone.opening===defaultCone.opening
+ const tip=cone.tip??origin
+ const unchanged=tip===origin&&x===end[0]&&y===end[1]&&cone.opening===defaultCone.opening
  if(!line.freeEnd&&unchanged)return path
  const map=([px,py])=>{
   const u=(px-origin[0])/(x-origin[0])
-  const lift=(py-mix(origin[1],y,u))*cone.opening/defaultCone.opening
-  return [clamp(mix(origin[0],end[0],u),10,1910),clamp(mix(origin[1],end[1],u)+lift,10,1070)]
+  const lift=(py-mix(origin[1],y,u))*(cone.strokeOpening??cone.opening)/defaultCone.opening
+  return [clamp(mix(tip[0],end[0],u),10,1910),clamp(mix(tip[1],end[1],u)+lift,10,1070)]
  }
  if(!unchanged)path.tips=path.tips.map(map)
  // Keep the drawn loops intact. Only release the final pen flick from
@@ -237,7 +293,8 @@ function surfacePath(line,cone){
  const winding=line.wrapPhase??rim
  const end=endpoint(line,cone),outer=rimPoint(cone,winding)
  const dx=end[0]-outer[0],dy=end[1]-outer[1]
- const pull=Math.min(1,Math.hypot(dx/baseAspect,dy)/r)
+ const tip=cone.tip??origin,ratio=aspect(cone)
+ const pull=Math.min(1,Math.hypot(dx/ratio,dy)/r)
  let length=0,clock=0
  for(let j=0;j<=steps*loops;j++){
   const turn=j/steps,u=turn/loops,theta=turn*tau
@@ -253,8 +310,8 @@ function surfacePath(line,cone){
   const weight=Math.sin(Math.PI*turn)**2
   const jitter=amount*Math.min(1,j/12,(loops*steps-j)/12)
   const lean=amount*fade*(.115*Math.sin(1.28*turn+phase3)+.055*Math.cos(theta*.7+phase2))
-  const x=origin[0]+cone.length*v+radius*(baseAspect*Math.cos(a)+lean*Math.sin(a))+edit[0]*weight
-  const y=axis(v)+radius*Math.sin(a)+edit[1]*weight
+  const x=tip[0]+cone.length*v+radius*(ratio*Math.cos(a)+lean*Math.sin(a))+edit[0]*weight
+  const y=axis(v,tip)+radius*Math.sin(a)+edit[1]*weight
   // Gradually release the spiral's curvature as the pen moves inward.
   const blend=(1-falloff)**2*(1+2*falloff)
   const bendX=blend*(dx+pull*(outer[0]-x))

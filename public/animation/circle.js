@@ -1,4 +1,4 @@
-import {defaults,currentBlocks,textSettings,wordStyle} from './blocks.js'
+import {defaults,currentBlocks,textSettings,wordStyle,headingStyle} from './blocks.js'
 
 // A circle drawn by hand next to the word, passing the five blocks of the
 // design cycle. The pen starts at nine o'clock, right of the word, and goes
@@ -8,7 +8,7 @@ const smooth=v=>{const t=clamp(v);return t*t*(3-2*t)}
 // Degrees swept from the start, per block in blocks.js order, at equal steps.
 // The word sits in the gap between Absorb and Produce.
 export const blockAngles=[324,252,180,108,36]
-const overshoot=24
+export const overshoot=24
 
 // Radius as the hand drifts: a slight oval and a soft wobble. It repeats every
 // turn, so the end runs back over the start and closes the circle.
@@ -19,7 +19,7 @@ function radius(R,wobble,a){
 
 // A polyline with arc length: point and unit tangent at any distance,
 // extended straight past both ends for the nib's round caps.
-function track(points){
+export function track(points){
  const lengths=[0]
  for(let i=1;i<points.length;i++)lengths.push(lengths[i-1]+Math.hypot(points[i][0]-points[i-1][0],points[i][1]-points[i-1][1]))
  const n=points.length-1,length=lengths[n]
@@ -102,7 +102,7 @@ export function circlePath(s,measure){
  const line=size*leading
  const gap=size*wordStyle.gap
  const sized=(s.blocks??currentBlocks()).map(([heading,...words])=>({heading,words,line,gap,size,height:line+gap,
-  width:Math.max(measure(heading,700,size,tracking),...words.map(w=>measure(w,wordStyle.weight,size*wordStyle.scale,tracking)))}))
+  width:Math.max(measure(heading,headingStyle.weight,size,tracking),...words.map(w=>measure(w,wordStyle.weight,size*wordStyle.scale,tracking)))}))
  let path,place
  if(s.layout?.line?.length>2){
   // The sketch sets the circle; the pen draws a smooth one. It leaves the
@@ -325,7 +325,7 @@ export function overview(path,s,margin=10){
 
 // The Text morph blur: the old word lifts and blurs out, the new one rises
 // into place. Same curve and proportions as the Text morph tab.
-function bezier(x1,y1,x2,y2){
+export function bezier(x1,y1,x2,y2){
  return t=>{
   if(t<=0||t>=1)return clamp(t)
   let lo=0,hi=1
@@ -344,7 +344,7 @@ const morphEase=bezier(.23,1,.32,1)
 // then its words change on the Text morph beat with its effect: blur rises a
 // word in and lifts the old one out, mask slides them through the line, roll
 // turns them over. t is the shot time.
-export function blockItems(path,printed,t,style=textSettings(),cues=printed){
+export function blockItems(path,printed,t,style=textSettings(),cues=printed,settleBy=Infinity){
  const {size,tracking,morph,blur,cycle,effects}=style
  const masked=effects.includes('mask'),rolling=effects.includes('roll'),blurred=effects.includes('blur')
  const rise=.444444*size,pivot=.6*size
@@ -354,12 +354,14 @@ export function blockItems(path,printed,t,style=textSettings(),cues=printed){
   if(shown<0)return
   const top=b.y-b.height/2
   const base={size,tracking,x:b.x,align:'center',alpha:1,blur:0,dy:0}
-  items.push({...base,text:b.heading,weight:700,y:top+b.line/2})
+  items.push({...base,text:b.heading,weight:headingStyle.weight,y:top+b.line/2})
   const y=top+b.line/2+b.gap
   base.size=size*wordStyle.scale
   base.color=wordStyle.color
   const cued=t-cues[k]
-  const changes=cued<0?0:1+Math.floor(cued/cycle)
+  // Only start a change if its incoming word can finish before the hold.
+  const last=Math.min(cued,settleBy-cues[k]-(effects.length?morph:0))
+  const changes=last<0?0:1+Math.floor(last/cycle)
   const word=i=>b.words[i%b.words.length]
   const since=cued<0?Infinity:cued-(changes-1)*cycle
   if(!changes||!effects.length||since>=morph){

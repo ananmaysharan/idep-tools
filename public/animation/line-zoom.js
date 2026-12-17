@@ -2,6 +2,7 @@ import {zoomKey as key,readZoom,framingFields,blur,phases} from './line-zoom-sce
 import {key as linesKey,clamp} from './line-scene.js'
 import {readCone,coneKey} from './cone-scene.js'
 import {runtime} from './cone-render.js'
+import {savedDefault,setDefault,defaultButton} from './defaults.js'
 import {renderDownload} from './line-export.js'
 import {sliders,transport,exportPanel} from './sequence-ui.js'
 import {cameraDrawing,completedCone,zoomDefaults,sideOffset,arrival} from './line-zoom-render.js'
@@ -22,7 +23,7 @@ document.querySelector('.transport').insertAdjacentHTML('afterend',`
  <div class="row foot"><span>Drag the drawing to set its final position.</span><button id="screen">Full screen</button></div>`)
 form.innerHTML=`
  <section>
-  <div class="row"><h2>Final frame</h2><button id="undo">Undo</button><button id="reset">Reset</button></div>
+  <div class="row"><h2>Final frame</h2><button id="undo">Undo</button>${defaultButton}<button id="reset">Reset</button></div>
   <div class="modeSwitch" role="group" aria-label="Position in the final frame">
    ${['Left','Center','Right'].map((label,i)=>`<button data-side="${i-1}">${label}</button>`).join('')}
   </div>
@@ -52,7 +53,7 @@ function checkpoint(){
 function start(id){
  return id==='delay'?0:id==='duration'?z.delay:arrival(z)
 }
-const {play,pause,seek}=transport(()=>runtime(z),time=>{
+const {play,pause,refresh}=transport(()=>runtime(z),time=>{
  draw(z,time)
  for(const [id] of phases){
   const el=$(id+'Phase'),at=start(id)
@@ -61,7 +62,7 @@ const {play,pause,seek}=transport(()=>runtime(z),time=>{
   else el.removeAttribute('aria-current')
   el.style.setProperty('--played',100*clamp((time-at)/(z[id]||1),0,1)+'%')
  }
-},canvas.parentNode)
+},canvas.parentNode,()=>[z.delay,z.duration,z.hold])
 const sides=[...document.querySelectorAll('[data-side]')]
 function aligned(){
  // At 1× all three alignments coincide. Keep the choice for the next zoom edit.
@@ -82,7 +83,7 @@ function inputs(){
 }
 function update(){
  inputs()
- seek(runtime(z))
+ refresh()
  save()
 }
 function load(){
@@ -118,14 +119,14 @@ for(const el of document.querySelectorAll('[data-key]')){
  el.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();el.blur()}}
 }
 $('easing').onchange=e=>{checkpoint();z.easing=e.target.value;update()}
-$('reset').onclick=()=>{checkpoint();z={...zoomDefaults};update()}
+setDefault(key,()=>z)
+$('reset').onclick=()=>{checkpoint();z={...zoomDefaults,...savedDefault(key)};update()}
 $('undo').onclick=()=>{if(history.length){z=history.pop();update()}}
 canvas.onpointerdown=e=>{
  if(!e.isPrimary||e.button!==0||document.fullscreenElement)return
  e.preventDefault()
  const bounds=canvas.getBoundingClientRect(),x=z.panX,y=z.panY
  let moved=false
- seek(runtime(z))
  canvas.setPointerCapture(e.pointerId)
  canvas.onpointermove=ev=>{
   if(e.pointerId!==ev.pointerId)return
@@ -139,7 +140,7 @@ canvas.onpointerdown=e=>{
   z.panX=clamp(Math.round(x+dx*1920/bounds.width),-960,960)
   z.panY=clamp(Math.round(y+dy*1080/bounds.height),-540,540)
   inputs()
-  seek(runtime(z))
+  refresh()
  }
  canvas.onlostpointercapture=()=>{
   canvas.onpointermove=canvas.onlostpointercapture=null

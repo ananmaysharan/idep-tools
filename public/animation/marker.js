@@ -56,9 +56,10 @@ function smooth(v){
 // Given the distances where the pen slows (Zoom's circle), ink also pools: a
 // broad, light swell across each slow stretch, a narrow pool where it is
 // slowest, and a fuller touchdown dot. Without them the nib is unchanged.
-export function nibRadius(x,length,width,{pressure,taper}=strokeDefaults,stops){
+// A held nib (held: true) carries on at full weight instead of lifting off.
+export function nibRadius(x,length,width,{pressure,taper,held}=strokeDefaults,stops){
  const t=clamp(x/length)
- const lift=smooth((t-.9)/.1)
+ const lift=held?0:smooth((t-.9)/.1)
  const variation=.25*noise(x/97,3)+.07*noise(x/25,5)+.025*noise(x/7,7)
  const pool=stops?.14*Math.exp(-((x/5)**2))+stops.reduce((sum,d)=>sum+.07*Math.exp(-(((x-d)/55)**2))+.1*Math.exp(-(((x-d)/4)**2)),0):0
  return width*.5*(1+variation*pressure/100)*(1-.96*taper/100*lift)*(1+pool)
@@ -104,10 +105,18 @@ export function markerImage(length,width,style=strokeDefaults){
 }
 // Sample the same felt tip across a straight strip or along a moving
 // normal. Each column shares its pressure, split and edge noise.
+// These strands reuse the same few lattice points across every column.
+const fiberLattice=Array.from({length:128},(_,i)=>noise(i-64,23))
+function fiberNoise(x){
+ const i=Math.floor(x),t=x-i
+ if(i< -64||i>=63)return noise(x,23)
+ const a=fiberLattice[i+64],b=fiberLattice[i+65]
+ return a+(b-a)*t*t*(3-2*t)
+}
 export function markerColumn(x,length,width,style=strokeDefaults,stops){
  const t=clamp(x/length),radius=nibRadius(x,length,width,style,stops)
  const dry=style.dryness/100,rough=style.roughness/100,grain=style.grain/100
-  const lift=smooth((t-.9)/.1)
+  const lift=style.held?0:smooth((t-.9)/.1)
   // Local breaks along the grain of the nib, with ink pooled at touchdown.
   const wear=dry*smooth(x/14)
   const split=style.split/100*smooth(x/14)
@@ -116,22 +125,24 @@ export function markerColumn(x,length,width,style=strokeDefaults,stops){
   const groove=.31*noise(x/85,14)+.1*noise(x/32,34)
   const top=.18*noise(x/2.6,16)+.08*noise(x/.85,29)
   const bottom=.19*noise(x/3.8,11)+.1*noise(x/.95,27)
+  const scuffNoise=.18*noise(x/14,11)
+  const cap=Math.max(0,-x,x-length)
   const fibers=.27*noise(x/13,21)+.16*noise(x/4,8)
   return {radius,sample(dy,i,j){
    const v=dy/radius
    const grit=speck(i,j)
    const tooth=speck(i>>1,j>>1)
-   const edge=Math.hypot(dy,Math.max(0,-x,x-length))
+   const edge=cap?Math.hypot(dy,cap):Math.abs(dy)
    const bleed=radius-edge+rough*((dy>0?bottom:top)+.44*(tooth-.5)+.22*(grit-.5))
    if(bleed<=0)return 0
    const strand=dy*2.4+fibers
-   const fiber=noise(strand,23)
+   const fiber=fiberNoise(strand)
    const skip=speck(Math.floor(x/2.2),Math.floor(strand*1.6))
    const ridge=Math.max(channel-Math.abs(v-groove)*1.65,
     sideTrack-Math.abs(v+.46+.12*groove)*2.4)
    const streak=ridge+split*(.23*fiber+.15*(skip-.5))
    const gap=smooth((streak-.13)*4)
-   const scuff=wear*(.31+.39*Math.abs(v)+.4*lift+.18*noise(x/14,11))
+   const scuff=wear*(.31+.39*Math.abs(v)+.4*lift+scuffNoise)
    const pits=smooth((tooth+.24*grit+.16*skip-1.4+scuff*.52)*9)
    const ink=17+grain*(grit*17+tooth*16+fiber*5+16*skip*skip)
    const alpha=255*smooth(bleed*3+.25)*(1-gap)*(1-pits*.94)
@@ -142,16 +153,18 @@ export function markerColumn(x,length,width,style=strokeDefaults,stops){
 // Bake the stroke along its path into short tiles, each owning one stretch
 // of the stroke. Where the line crosses itself, each tile still holds only
 // its own ink, so revealing a later stretch never uncovers ink early.
-const res=6,tileLength=48,step=2
-let baked
-export function bakeCircle(path,width,style,stops){
- const first=path.at(0),last=path.at(path.length)
- const key=[path.length,first.x,first.y,last.x,last.y,width,...Object.keys(strokeDefaults).map(k=>style[k]),...stops].join('/')
- if(baked?.key===key)return baked
+export const markerResolution=6
+const res=markerResolution,tileLength=48,step=2
+// Cache one path per worker. Only path edits need another nearest-segment
+// search. Pigment changes reuse the texel positions and signed distances.
+let geometry
+export function* tileGeometry(path,width,stops,lane=0,count=1){
  const length=path.length,reach=width+4
- const columns=new Map()
- const tiles=[]
+ let tile=-1
+ // Only the compact arrays survive each iteration.
+ let best=new Float32Array(),along,across
  for(let from=-reach;from<length+reach;from+=tileLength){
+  if(++tile%count!==lane)continue
   const to=Math.min(length+reach,from+tileLength)
   let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity
   for(let d=from;d<=to;d+=2){
@@ -160,46 +173,75 @@ export function bakeCircle(path,width,style,stops){
   }
   const gx=Math.floor((x0-reach)*res),gy=Math.floor((y0-reach)*res)
   const w=Math.ceil((x1+reach)*res)-gx,h=Math.ceil((y1+reach)*res)-gy
-  // Nearest point on this stretch, and a little either side so texels at a
-  // tile boundary go to whichever tile is truly nearest.
-  const best=new Float32Array(w*h).fill(Infinity),along=new Float32Array(w*h),across=new Float32Array(w*h)
+  // Maximum inked distance at any pressure or taper. The two edge noise
+  // terms contribute at most .29 and the two grain terms at most .33.
+  let band=0
+  for(let q=Math.floor(from*res);q<=Math.ceil(to*res);q++){
+   band=Math.max(band,nibRadius(q/res,length,width,{pressure:0,taper:0},stops),
+     nibRadius(q/res,length,width,{pressure:100,taper:0},stops))
+  }
+  band=Math.min(reach,band+.63)
+  if(best.length<w*h){
+   const capacity=Math.ceil(w*h*1.25)
+   best=new Float32Array(capacity)
+   along=new Float32Array(capacity)
+   across=new Float32Array(capacity)
+  }
+  best.fill(Infinity,0,w*h)
   for(let d=from-reach;d<to+reach;d+=step){
    const p=path.at(d),q=path.at(d+step)
    const vx=q.x-p.x,vy=q.y-p.y,l2=vx*vx+vy*vy||1,len=Math.sqrt(l2)
-   const i0=Math.max(0,Math.floor((Math.min(p.x,q.x)-reach)*res)-gx),i1=Math.min(w-1,Math.ceil((Math.max(p.x,q.x)+reach)*res)-gx)
-   const j0=Math.max(0,Math.floor((Math.min(p.y,q.y)-reach)*res)-gy),j1=Math.min(h-1,Math.ceil((Math.max(p.y,q.y)+reach)*res)-gy)
+   const i0=Math.max(0,Math.floor((Math.min(p.x,q.x)-band)*res)-gx),i1=Math.min(w-1,Math.ceil((Math.max(p.x,q.x)+band)*res)-gx)
+   const j0=Math.max(0,Math.floor((Math.min(p.y,q.y)-band)*res)-gy),j1=Math.min(h-1,Math.ceil((Math.max(p.y,q.y)+band)*res)-gy)
    for(let j=j0;j<=j1;j++){
     const Y=(gy+j+.5)/res
     for(let i=i0;i<=i1;i++){
      const X=(gx+i+.5)/res
      const t=Math.max(0,Math.min(1,((X-p.x)*vx+(Y-p.y)*vy)/l2))
-     const ex=X-p.x-vx*t,ey=Y-p.y-vy*t,e=Math.hypot(ex,ey)
-     const k=j*w+i
+     const ex=X-p.x-vx*t,ey=Y-p.y-vy*t,k=j*w+i
+     const squared=ex*ex+ey*ey
+     if(squared>band*band||squared>=best[k]*best[k])continue
+     const e=Math.sqrt(squared)
      if(e<best[k]){best[k]=e;along[k]=d+t*len;across[k]=Math.sign(vx*ey-vy*ex)*e}
     }
    }
   }
-  const canvas=document.createElement('canvas')
-  canvas.width=w;canvas.height=h
+  // Compact the sparse tile so even a large loop keeps a bounded working set.
+  let n=0
+  for(let k=0;k<w*h;k++){
+   if(best[k]>band||along[k]<from||along[k]>=to)continue
+   best[n]=k
+   along[n]=Math.round(along[k]*res)
+   across[n]=across[k]
+   n++
+  }
+  yield {from,to,gx,gy,w,h,indices:best.slice(0,n),columns:along.slice(0,n),across:across.slice(0,n)}
+ }
+}
+
+export function bakeTiles(path,style,stops,lane,count,version){
+ const width=style.thickness
+ if(!geometry||geometry.version!==version||geometry.lane!==lane){
+  geometry={version,lane,tiles:[...tileGeometry(path,width,stops,lane,count)]}
+ }
+ const columns=[]
+ return geometry.tiles.map(({from,to,gx,gy,w,h,indices,columns:qs,across})=>{
+  const canvas=new OffscreenCanvas(w,h)
   const ctx=canvas.getContext('2d')
   const image=ctx.createImageData(w,h)
-  for(let k=0;k<w*h;k++){
-   const d=along[k]
-   if(best[k]>reach||d<from||d>=to)continue
-   const q=Math.round(d*res)
-   let c=columns.get(q)
-   if(!c){c=markerColumn(q/res,length,width,style,stops);columns.set(q,c)}
-   const i=k%w,j=(k-i)/w
-   const pixel=c.sample(across[k],gx+i,gy+j)
+  for(let n=0;n<indices.length;n++){
+   const q=qs[n]
+   const c=columns[q]??=markerColumn(q/res,path.length,width,style,stops)
+   if(Math.abs(across[n])>c.radius+.63)continue
+   const k=indices[n],i=k%w,j=(k-i)/w
+   const pixel=c.sample(across[n],gx+i,gy+j)
    if(!pixel)continue
    const shade=pixel&255,o=k*4
    image.data[o]=shade;image.data[o+1]=shade-3;image.data[o+2]=shade+2;image.data[o+3]=pixel>>8
   }
   ctx.putImageData(image,0,0)
-  tiles.push({canvas,from,to,x:gx/res,y:gy/res,w:w/res,h:h/res})
- }
- baked={key,tiles}
- return baked
+  return {canvas:canvas.transferToImageBitmap(),from,to,x:gx/res,y:gy/res,w:w/res,h:h/res}
+ })
 }
 
 // A felt nib is a domed bundle of fibres held at a tilt, so it meets the
@@ -240,7 +282,9 @@ export function inkLayer(parent){
  let still
  return (s,path,stroke,samples,ratio,focal)=>{
   const w=Math.min(4096,Math.round(1920*ratio*Math.max(2,devicePixelRatio)))
-  const key=samples.map(({tip,view})=>[tip,...view.frame].join(',')).join('/')+'|'+w+'|'+stroke.key
+  // No ink is visible before touchdown. Clear once when looping back.
+  const blank=!stroke||samples.every(({tip,grow})=>tip<=-s.thickness||grow<=0)
+  const key=blank?'blank'+w:samples.map(({tip,view})=>[tip,...view.frame].join(',')).join('/')+'|'+w+'|'+stroke.key
   if(key===still)return
   still=key
   if(canvas.width!==w){
@@ -250,6 +294,7 @@ export function inkLayer(parent){
   ctx.setTransform(1,0,0,1,0,0)
   ctx.globalCompositeOperation='source-over'
   ctx.clearRect(0,0,canvas.width,canvas.height)
+  if(blank)return
   ctx.globalCompositeOperation='lighter'
   ctx.imageSmoothingQuality='high'
   for(const {tip,view,grow=1} of samples){
@@ -264,6 +309,8 @@ export function inkLayer(parent){
    const r0=nibRadius(0,path.length,s.thickness,s,s.stopLengths)+.15
    for(const tile of stroke.tiles){
     if(tile.from>=tip+r)break
+    if(Math.abs(tile.x+tile.w/2-x)>tile.w/2+w/(2*k)+2||
+       Math.abs(tile.y+tile.h/2-y)>tile.h/2+canvas.height/(2*k)+2)continue
     // The stretch holding the start keeps the dot's own shape as the line's
     // first end, so the line grows out of the dot without the baked round
     // cap appearing around it.

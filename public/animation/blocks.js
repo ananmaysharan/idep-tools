@@ -1,5 +1,5 @@
 export const defaults=[
- ['Produce','Refine','Complete','Polish','Demonstrate'],
+ ['Produce','Refine','Complete','Polish','Demo'],
  ['Probe','Draft','Sketch','Share','Mock','Demo','Storyboard','Compare'],
  ['Synthesize','Filter','Collage','Moodboard','Converse','Talk','Outline','Map'],
  ['Reflect','Collect','Archive','Annotate','Ponder'],
@@ -11,6 +11,11 @@ export const textStoreKey='idep-tools.textmorph'
 export function savedText(){
  try{
   const saved=JSON.parse(localStorage.getItem(textStoreKey))
+  // Older Text morph settings override the defaults in both shots.
+  const produce=saved?.blocks?.[0]
+  if(Array.isArray(produce?.words)){
+   produce.words=produce.words.map(w=>typeof w==='string'&&/^(demon|demonstrate)$/i.test(w.trim())?'Demo':w)
+  }
   if(saved&&typeof saved==='object')return saved
  }catch{}
  return null
@@ -26,6 +31,8 @@ export function currentBlocks(){
  })
 }
 
+// Each block's heading, at the weight of the word Zoom starts on.
+export const headingStyle={weight:500}
 // The changing word under each heading: a little smaller than the heading,
 // light and grey, and tucked close beneath it. gap is the distance between
 // the two lines' centres, as a share of the heading size.

@@ -138,7 +138,15 @@ aside{border:0;padding:0}
 section{padding:5px 0}
 .control{grid-template-columns:68px 1fr 58px;gap:8px;margin:2px 0 0}
 input[type=range]{height:21px}
-.value{height:23px;font-size:11px}
+.control .value{height:23px;font-size:11px}
+.value input{width:4.5ch}
+#selection{display:flex;align-items:center;gap:6px;margin-bottom:6px}
+#selection label:first-child{font-weight:650;flex:1;display:flex;align-items:center;gap:7px}
+#selection label:first-child::before{content:"";width:14px;height:14px;background:var(--selected)}
+#selection .value{font-size:12px;height:30px}
+#selection button{background:var(--wash);padding:0 10px}
+#selection #resize{color:white;background:var(--ink)}
+#legacy{color:var(--mute);margin:0 0 8px}
 h2{font-size:13px}
 .colors{margin:8px 0 0;grid-template-columns:repeat(8,1fr)}
 .swatch,#add{max-width:30px}
@@ -151,7 +159,7 @@ fig-footer{position:sticky;bottom:0;background:var(--figma-color-bg,#fff);color:
 #run{width:100%;height:34px}
 button#run{background:#202020;color:white}
 .modes{display:flex;gap:3px;background:#f0f0ed;padding:3px;margin:8px 14px 0}
-.modes button{flex:1;font-size:12px;height:28px;color:#555}
+.modes button{flex:1;padding-inline:4px;font-size:12px;height:28px;color:#555}
 .modes button[aria-pressed=true]{background:white;color:#151515;font-weight:650}
 #tray{display:none}
 .singles .workspace,.singles .control:has(#count),.singles .control:has(#group){display:none}
@@ -163,9 +171,25 @@ button#run{background:#202020;color:white}
 .singles aside{display:flex;flex-direction:column}
 .singles #layout{border-top:1px solid var(--line)}
 .singles #palette{border:0}
+#stock,#download,.control:has(#frameAlpha),.cutouts #palette,.cutouts .control:has(#alpha),.cutouts #selection,.cutouts #legacy{display:none}
+.cutouts #stock{display:flex;gap:10px;justify-content:space-between;align-items:center;padding-block:8px}
+.cutouts .control:has(#frameAlpha){display:grid}
+.cutouts .control{grid-template-columns:80px 1fr 58px}
+.cutouts canvas{max-height:154px;background:repeating-conic-gradient(#858783 0 25%,#a4a6a2 0 50%) 0/12px 12px}
+#stock .chip{width:21px;outline:1px solid #0002;outline-offset:-1px}
+#frameHex{width:8ch;cursor:text}
+#frameHex:invalid{outline:1px solid #d1000f}
+#stock .color-field,#corner{background:var(--wash);height:30px;margin-top:5px}
+#corner{padding:0 6px;display:block;width:100%}
+#stock>div{flex:1}
+#actions{display:flex;gap:6px}
+.cutouts #download{display:flex;height:34px;background:var(--wash)}
+.cutouts #download:hover{background:#e6e6e3}
+#hint{color:var(--mute);font-size:12px;margin:0 0 8px;display:none}
+.cutouts #hint{display:block}
 </style>
 <body><fig-content>
-<div class="modes"><button id="patternMode" aria-pressed="true">Pattern</button><button id="singleMode" aria-pressed="false">Single stickers</button></div>
+<div class="modes"><button id="patternMode" aria-pressed="true">Pattern</button><button id="singleMode" aria-pressed="false">Single stickers</button><button id="cutoutMode" aria-pressed="false">Cutouts</button></div>
 
 <main><div id="tray" aria-label="Single stickers"></div>
 <div class="workspace"><div class="sheet">
@@ -183,10 +207,32 @@ button#run{background:#202020;color:white}
 <div class="colors"><button id="add" aria-label="Add color"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button></div>
 <div id="editor" class="row" hidden><div class="color-field"><label class="chip"><input type="color" id="picker" aria-label="Pick color"></label><input id="hex" maxlength="7" aria-label="Hex color" pattern="#?[a-fA-F0-9]{6}" required></div><button id="remove">Remove</button><button id="done">Done</button></div>
 </section>
+<section id="stock">
+ <div><h2>Frame color</h2><div class="color-field">
+  <label class="chip"><input type="color" id="framePicker" value="#efede8" aria-label="Pick frame color"></label>
+  <input id="frameHex" aria-label="Frame hex color" value="#EFEDE8" maxlength="7" pattern="#?[a-fA-F0-9]{6}" required>
+ </div></div>
+ <div><h2><label for="corner">Distribution</label></h2>
+  <select id="corner"><option value="">Same as Pattern</option>
+   <option value="bottom-right">Bottom right</option><option value="bottom-left">Bottom left</option>
+   <option value="top-right">Top right</option><option value="top-left">Top left</option>
+  </select>
+ </div>
+</section>
 <section id="surface"><h2>Finish</h2></section>
 <section id="shadows"><h2>Shadow</h2></section>
 </aside></main></fig-content>
-<fig-footer sticky><label id="status" role="status"></label><button id="fit" hidden>Fit to slide</button><button id="run">Insert stickers</button></fig-footer>
+<fig-footer sticky>
+<form id="selection" hidden>
+ <label for="diameter">Selected sticker</label>
+ <label class="value"><input id="diameter" type="number" required min="40" max="1920" aria-label="Selected diameter">px</label>
+ <button type="button" id="double" title="Double diameter" aria-label="Double diameter">2×</button>
+ <button type="submit" id="resize">Resize</button>
+</form>
+<p id="legacy" hidden>Uses the current grain and shadow for this older sticker.</p>
+<p id="hint">Place over a photo to see it through the holes.</p>
+<label id="status" role="status"></label><button id="fit" hidden>Fit to slide</button>
+<div id="actions"><button id="download">Save PNG</button><button id="run">Insert stickers</button></div></fig-footer>
 <script>
 const $=s=>document.querySelector(s), canvas=$('canvas')
 const original=['#29BEFF','#2D5737','#B5C327','#D1000F','#F098B1','#FEFC00','#FF6B0B']
@@ -196,6 +242,7 @@ const controls=[
  ['size','Diameter',40,250,86,' px'],
  ['group','Clustering',0,100,55,'%'],
  ['grain','Grain',0,100,66,'%'],
+ ['frameAlpha','Frame opacity',1,100,100,'%'],
  ['alpha','Opacity',1,100,82,'%'],
  ['shadow','Strength',0,100,24,'%'],
  ['direction','Angle',0,360,70,'°'],
@@ -205,7 +252,7 @@ for(const [id,name,min,max,value,unit] of controls){
  const block=document.createElement('div')
  block.className='control'
  block.innerHTML=`<div class="row"><label for="${id}">${name}</label><label class="value"><input type="number" min="${min}" max="${max}" value="${value}" aria-label="${name} value">${unit}</label></div><input type="range" id="${id}" min="${min}" max="${max}" value="${value}">`
- const section=['shadow','direction','variation'].includes(id)?'#shadows':['grain','alpha'].includes(id)?'#surface':'#layout'
+ const section=['shadow','direction','variation'].includes(id)?'#shadows':['grain','alpha','frameAlpha'].includes(id)?'#surface':'#layout'
  $(section).append(block)
  if(id==='alpha')block.classList.add('opacity-control')
  const field=block.querySelector('input'), slider=$('#'+id)
@@ -259,7 +306,9 @@ document.addEventListener('keydown',e=>{
  if(e.target===$('#hex')&&e.key==='Enter')$('#done').click()
 })
 function grainRandom(seed){
- return ()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
+ const next=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
+ next.state=()=>seed>>>0
+ return next
 }
 // Replay random draws so edits and Previous preserve the layout.
 const patterns=[{positions:[],inks:[]}]
@@ -272,7 +321,7 @@ function draws(blocks){
  }
 }
 // Grow short chains from isolated dots, keeping unrelated chains apart.
-function arrange(w,h,d,count,group){
+function arrange(w,h,d,count,group,origin){
  const pattern=patterns[index-1]
  const rand=draws(pattern.positions), ink=draws(pattern.inks), dots=[]
  const pickColor=()=>colors[Math.floor(ink()*colors.length)]
@@ -285,7 +334,8 @@ function arrange(w,h,d,count,group){
   const length=Math.min(count-dots.length,rand()<group?2+Math.floor(rand()**3*3):1)
   const angle=rand()*2*Math.PI
   for(let attempt=0;attempt<100;attempt++){
-   let x=d*(.56+rand()*(w/d-1.12)), y=d*(.56+rand()*(h/d-1.12))
+   const [u,v]=origin?origin(rand):[rand(),rand()]
+   let x=d*(.56+u*(w/d-1.12)), y=d*(.56+v*(h/d-1.12))
    if(attempt>=75){
     let nearest=Infinity
     for(const p of dots)nearest=Math.min(nearest,(p.x-x)**2+(p.y-y)**2)
@@ -309,103 +359,248 @@ function arrange(w,h,d,count,group){
 }
 function rgb(hex){return hex.slice(1).match(/../g).map(v=>parseInt(v,16))}
 function dimensions(){return [[1920,1080],[1600,2320],[1600,1600],[2320,1600]][$('#format').selectedIndex]}
-// Interpolate the fiber field so no square noise cells show through the dye.
-function sample(x,y,offset){
- const u=Math.floor(x),v=Math.floor(y),a=x-u,b=y-v,j=offset+u+v*512
- return (noise[j&262143]*(1-a)+noise[(j+1)&262143]*a)*(1-b)
-       +(noise[(j+512)&262143]*(1-a)+noise[(j+513)&262143]*a)*b
-}
 const noise=new Float32Array(512*512), textureRand=grainRandom(634)
 for(let i=0;i<noise.length;i++)noise[i]=textureRand()+textureRand()+textureRand()-1.5
 const clamp=t=>Math.max(0,Math.min(1,t))
-function* draw(target,scale,tiles,single){
+// Use independent row offsets so the scan has no visible 512 px tile repeat.
+const rows=new Uint32Array(16384)
+for(let i=0;i<rows.length;i++)rows[i]=textureRand()*262144
+function sample(x,y,offset){
+ const u=Math.floor(x),v=Math.floor(y),a=x-u,b=y-v
+ const j=offset+u+rows[v&16383],k=offset+u+rows[(v+1)&16383]
+ return (noise[j&262143]*(1-a)+noise[(j+1)&262143]*a)*(1-b)
+       +(noise[k&262143]*(1-a)+noise[(k+1)&262143]*a)*b
+}
+function finishSettings(base){
+ return {base,grain:$('#grain').value/100,shadow:$('#shadow').value/100,
+  direction:$('#direction').value*Math.PI/180,variation:$('#variation').value/100}
+}
+
+// Separate the visible diameter, the layer's transparent padding and the
+// output resolution. All material distances below are measured in slide px.
+function* draw(target,resolution,tiles,single,diameter){
  const [width,height]=dimensions()
- const d=+$('#size').value, grain=$('#grain').value/100, opacity=tiles?1:$('#alpha').value/100
+ const settings=single||finishSettings(+$('#size').value)
+ const {base,grain,shadow,direction,variation}=settings
+ const d=diameter||base,r=d/2,side=d*(base+20)/base
+ const opacity=tiles?1:$('#alpha').value/100
  const dots=single?[single]:arrange(width,height,d,+$('#count').value,$('#group').value/100)
  $('main').style.setProperty('--ratio',width/height)
- const side=d+20,w=scale*(tiles?side:width),h=scale*(tiles?side:height)
+ const w=Math.round(resolution*(tiles?side:width)),h=tiles?w:height*resolution
+ const scale=tiles?w/side:resolution
  if(target.width!==w||target.height!==h){target.width=w;target.height=h}
- const ctx=target.getContext('2d'), frame=ctx.createImageData(w,h), data=frame.data
- const rand=grainRandom(single?single.seed:3127),r=d/2
- const shadow=+$('#shadow').value/100,variation=+$('#variation').value/100
- const direction=+$('#direction').value*Math.PI/180
- const lighting=grainRandom(single?single.seed^1741:patterns[index-1].positions[0][0])
+ const ctx=target.getContext('2d'),frame=ctx.createImageData(w,h),data=frame.data
+ const rand=grainRandom(single?single.seed:3127)
+ const lighting=grainRandom(single?single.lightSeed:patterns[index-1].positions[0][0])
+ // A larger label reveals more paper. Only the broad dye variation follows
+ // the full diameter. Individual fibers and the paper thickness stay fine.
+ const unit=Math.max(.8,Math.min(1.75,(d/86)**.2))
+ const texture=1/unit, thickness=Math.sqrt(unit)
+ const aa=.56/scale+.045
+ // Shrinking a pattern dot also shrinks its original transparent padding.
+ const shadowLimit=tiles?(side-d)/2-.5:10
+ let deadline=performance.now()+14
  for(const dot of dots){
-  const color=dot.color, x=tiles?side/2:dot.x, y=tiles?side/2:dot.y
+  const color=dot.color,x=tiles?side/2:dot.x,y=tiles?side/2:dot.y
+  const finish={...settings,color,seed:rand.state(),lightSeed:lighting.state()}
   if(tiles)data.fill(0)
-  const base=rgb(color),offset=rand()*262144|0, tilt=(rand()-.5)*.014*grain
+  const dye=rgb(color),offset=rand()*262144|0,tilt=(rand()-.5)*.014*grain
   const angle=rand()*Math.PI*2,cos=Math.cos(angle),sin=Math.sin(angle)
-  const press=rand()<.32, line=(rand()-.5)*r*1.6, strength=rand()*.6+.4
-  // Keep the lighting stable while changing opacity or adjusting the palette.
-  const bearing=direction+(lighting()-.5)*variation*1.9
+  // Keep the original seed sequence so saved stickers retain their character.
+  const press=rand()<.32,line=(rand()-.5)*r*1.6,strength=rand()*.6+.4
+  const bearing=direction+(lighting()-.5)*variation*.55
   const nx=Math.cos(bearing),ny=Math.sin(bearing)
-  const lift=1+(lighting()-.5)*variation*1.6
-  const darkness=clamp(shadow*(1+(lighting()-.5)*variation*1.25))*opacity
-  const reach=lift*Math.min(2.5,1+d*.006),blur=.8+lift*.92
-  const margin=Math.ceil(reach+blur+2)
-  const depth=1.04*grain, tolerance=.54/scale+.065
-  for(let v=Math.max(0,Math.floor((y-r-margin)*scale));v<=Math.min(h-1,(y+r+margin)*scale);v++){
-   for(let u=Math.max(0,Math.floor((x-r-margin)*scale));u<=Math.min(w-1,(x+r+margin)*scale);u++){
-    const dx=(u+.5)/scale-x,dy=(v+.5)/scale-y,i=4*(v*w+u)
-    const distance=Math.sqrt(dx*dx+dy*dy*(1+tilt))
+  const lift=1+(lighting()-.5)*variation*.95
+  const darkness=clamp(shadow*(1+(lighting()-.5)*variation*.85))
+  const margin=Math.ceil(5*thickness+Math.abs(tilt)*r)
+  const left=Math.max(0,Math.floor((x-r-margin)*scale)),right=Math.min(w,(x+r+margin)*scale)
+  const bottom=Math.min(h,(y+r+margin)*scale)
+  for(let v=Math.max(0,Math.floor((y-r-margin)*scale));v<bottom;v++){
+   if(single&&w>512&&(v&15)===0&&performance.now()>deadline){
+    yield null
+    deadline=performance.now()+14
+   }
+   const dy=(v+.5)/scale-y,dy2=dy*dy*(1+tilt),row=rows[v&16383]+offset
+   for(let u=left;u<right;u++){
+    const dx=(u+.5)/scale-x,i=4*(v*w+u)
+    const distance=Math.sqrt(dx*dx+dy2)
     if(distance>r+margin)continue
     const s=dx*cos+dy*sin,t=dy*cos-dx*sin
-    const pulp=sample(s*.28,t*.36,offset), fiber=sample(s*.5,t*2.2,offset+342)
-    const fine=noise[(offset+v*512+u)&262143]
-    // A die-cut face and a second, slightly offset edge for the exposed paper.
-    const cut=r-distance+grain*(pulp*.15+fiber*.075)
-    const normal=(nx*dx+ny*dy)/r
-    const face=clamp(.5+cut/(2*tolerance))
-    const cover=clamp(.5+(cut+depth*Math.max(0,normal))/(2*tolerance))
-    // Composite a soft contact shadow only outside the face, including over lower stickers.
-    if(cover<1&&darkness){
-     const falloff=clamp(.5+(cut+reach*normal)/(2*blur))
-     const cast=darkness*(1-cover)*falloff*falloff*(3-2*falloff)
-     if(cast>0){
-      const under=data[i+3]/255*(1-cast),sum=under+cast
-      for(let k=0;k<3;k++)data[i+k]=(data[i+k]*under+24*cast)/sum
-      data[i+3]=sum*255
+    const a=s*texture,b=t*texture
+    let edge=0,sideLight=0,cut=r-distance,cast=0
+    if(cut<margin){
+     // Small die-cut imperfections are separate from the texture in the face.
+     const burr=sample(a*1.66,b*1.66,offset+91)
+     const ripple=sample(a*.29,b*.29,offset+321)
+     cut+=grain*unit*(.27*ripple+.16*burr)
+     sideLight=(nx*dx+ny*dy)/Math.max(1,distance)
+     edge=clamp(1-Math.abs(cut-.24*thickness)/(1.1*thickness))
+     if(cut<aa&&darkness){
+      // A thin label pressed to the page has a narrow contact seam with
+      // a little more spread where the lip lifts away from the light.
+      const lean=Math.max(0,sideLight)
+      const pressure=sample(a*.06,b*.06,offset+2868)
+      const gap=thickness*lift*(1+variation*.46*pressure)
+      const outside=Math.max(0,-cut)
+      const contact=clamp(1-outside/(.84*thickness+.3*lean))
+      const penumbra=clamp(1-outside/Math.min(shadowLimit,1+2.25*gap*lean))
+      cast=clamp(darkness*((.26+.36*lean)*contact+.83*lean*penumbra*penumbra))
      }
     }
-    if(!cover||!opacity)continue
-    const edge=grain*clamp(1-Math.abs(cut-.34)/.83)
-    // Short sections of the cut can expose a few pale paper fibers.
-    const wear=edge*clamp((s/r-.91)*13)*clamp(.36+fiber*.7+pulp*.36)
-    const stock=sample(s/13,t/11,offset+739)
-    const pin=noise[(offset+u+v*512+8456)&262143]
-    let detail=12*fine+10*fiber+7*pulp+6*stock
-    if(pin>1.32)detail+=38
-    if(pin< -1.33)detail-=35
-    if(press){
-     const q=t-line+.004*s*s+.12*pulp
-     const fade=clamp(1-Math.abs(s-r*.38)/(r*.62))
-     detail+=strength*fade*(42*clamp(1-Math.abs(q)/.72)-24*clamp(1-Math.abs(q-.85)/1.1))
+    const face=clamp(.5+cut/(2*aa)),shade=(1-face)*cast
+    const coverage=face+shade
+    if(!coverage)continue
+    let detail=0,lip=0
+    if(face&&grain){
+     // Correlated color at four scales: dye, pulp, short fibers and scan
+     // grain. A light/dark pair gives the tooth relief without a bevel.
+     const stock=sample(s*9/d,t*11/d,offset+739)
+     const pulp=sample(a*.37,b*.46,offset)
+     const tooth=sample(a*1.21,b*1.23,offset+1872)
+     const valley=sample(a*1.21+.64,b*1.23-.44,offset+1872)
+     const fiber=sample(a*.42,b*2.25+.32*pulp,offset+342)
+     const cross=sample(a*1.93+b*.49,b*.56-a*.22,offset+3372)
+     const fine=noise[(row+u)&262143]
+     // Sparse strands from two directions of the paper web. Keep these
+     // narrow even on large labels, with a small meander from the pulp.
+     const strand=sample(a*.156,b*1.54+a*.24+.4*pulp+stock,offset+1307)
+     const lint=sample(b*.16,a*1.72-b*.6+.24*tooth,offset+3414)
+     detail=6*stock+10*pulp+16*tooth-8*valley+9*fiber+6*cross+14*fine
+     detail+=Math.max(0,strand-.44)*34-Math.max(0,-lint-.52)*34
+     detail+=3*sample(dx*1.15,dy*.055,offset+9081)
+     // A few uninked fibers and pressed marks, without a hard scratch.
+     detail+=Math.max(0,fiber-.61)*34-Math.max(0,-cross-.78)*18
+     if(press){
+      const q=(t-line+.17*s*s/r)/unit+.22*pulp
+      detail+=strength*clamp(1-Math.abs(s/r-.38)/.62)*(13*clamp(1-Math.abs(q)/.48)-7*clamp(1-Math.abs(q-.7)/.84))
+     }
+     lip=edge*grain*(.14+.055*sideLight+.06*fiber)
+     detail+=edge*Math.max(0,strand-.34)*100
     }
-    const density=opacity
-    const a=cover*density,back=data[i+3]/255*(1-a),total=a+back
-    const glint=edge*Math.max(0,-normal)*.48+wear*.72
-    const shade=edge*(.09+.33*Math.max(0,normal))
+    const under=data[i+3]/255*(1-opacity*coverage),total=opacity*coverage+under
     for(let k=0;k<3;k++){
-     const dye=base[k]*(1-shade)+(252-base[k])*glint+grain*detail
-     const paper=(184-8*k)+grain*(20*fiber+15*fine)-normal*23
-     const top=clamp(dye/255)*255*face+paper*(cover-face)
-     data[i+k]=(top*density+data[i+k]*back)/total
+     const ink=dye[k]*(1-lip)+grain*detail
+     const top=clamp(ink/255)*255*face+23*shade
+     data[i+k]=(top*opacity+data[i+k]*under)/total
     }
     data[i+3]=255*total
    }
   }
   if(tiles){
    ctx.putImageData(frame,0,0)
-   yield {x:dot.x-side/2,y:dot.y-side/2,size:side,color}
+   yield {x:dot.x-side/2,y:dot.y-side/2,size:side,color,finish}
   }
  }
  if(!tiles)ctx.putImageData(frame,0,0)
 }
-function render(){if(singles)renderTray();else draw(canvas,1,false).next()}
+function render(){if(singles)renderTray();else if(cutouts)drawCutouts(canvas,true);else draw(canvas,1,false).next()}
+// Bias the origins of chains, leaving spacing, overlap and diameter to arrange().
+function cornerOrigin(corner){
+ if(!corner)return
+ return rand=>{
+  let x=rand(),y=rand()
+  // Leave some outliers away from the chosen corner.
+  const candidates=rand()<.025?1:16
+  for(let i=1;i<candidates;i++){
+   const u=rand(),v=rand()
+   if(u*u+v*v<x*x+y*y){x=u;y=v}
+  }
+  return [corner.endsWith('right')?1-x:x,corner.startsWith('bottom')?1-y:y]
+ }
+}
+
+// Start with solid stock. Keep the least opaque sample wherever punches overlap,
+// including the contact shadow, so a second hole never paints over the first.
+function punch(frame,scale,dots,color,opacity,finish,seed){
+ const {width:w,height:h,data}=frame
+ const [red,green,blue]=rgb(color),alpha=Math.round(255*opacity)
+ const {base,grain,shadow,direction,variation}=finish
+ const r=base/2,rand=grainRandom(seed)
+ for(let i=0;i<data.length;i+=4){
+  data[i]=red;data[i+1]=green;data[i+2]=blue;data[i+3]=alpha
+ }
+ const pad=2+.7/scale
+ for(const dot of dots){
+  const offset=Math.floor(rand()*262144)
+  const angle=direction+(rand()-.5)*variation*1.5
+  const strength=clamp(shadow*(1+variation*(rand()-.5)))
+  const nx=Math.cos(angle),ny=Math.sin(angle)
+  const left=Math.max(0,Math.floor((dot.x-r-pad)*scale))
+  const right=Math.min(w,Math.ceil((dot.x+r+pad)*scale))
+  const top=Math.max(0,Math.floor((dot.y-r-pad)*scale))
+  const bottom=Math.min(h,Math.ceil((dot.y+r+pad)*scale))
+  for(let y=top;y<bottom;y++){
+   const dy=(y+.5)/scale-dot.y
+   for(let x=left,i=4*(y*w+left);x<right;x++,i+=4){
+    if(!data[i+3])continue
+    const dx=(x+.5)/scale-dot.x
+    const dist=Math.sqrt(dx*dx+dy*dy)
+    if(dist>r+pad)continue
+    if(dist<r-pad-4){data[i+3]=0;continue}
+    // Only the cut fibers carry grain. Keep the broad frame the exact chosen color.
+    const edge=grain*(.83*sample(dx*.26,dy*.26,offset)+.62*sample(dx*1.3,dy*1.3,offset+219))
+    const inset=r-dist+edge
+    const paper=clamp(.5-inset*scale)
+    if(paper===1)continue
+    const facing=clamp(-(dx*nx+dy*ny)/dist)
+    const shade=(1-paper)*strength*(.15+.72*facing)*clamp(1-inset/(1.35+2.2*facing))**2
+    const value=Math.round(alpha*(paper+shade))
+    if(value>=data[i+3])continue
+    data[i+3]=value
+    if(!value)continue
+    const mix=paper/(paper+shade)
+    data[i]=red*mix+20*(1-mix)
+    data[i+1]=green*mix+18*(1-mix)
+    data[i+2]=blue*mix+16*(1-mix)
+   }
+  }
+ }
+}
+function drawCutouts(target,preview=false){
+ const [width,height]=dimensions()
+ const finish=finishSettings(+$('#size').value)
+ const dots=arrange(width,height,finish.base,+$('#count').value,$('#group').value/100,cornerOrigin($('#corner').value))
+ $('main').style.setProperty('--ratio',width/height)
+ const scale=preview ? .5 : 1
+ target.width=width*scale
+ target.height=height*scale
+ const ctx=target.getContext('2d'),frame=ctx.createImageData(target.width,target.height)
+ punch(frame,scale,dots,$('#framePicker').value,$('#frameAlpha').value/100,finish,patterns[index-1].positions[0][0])
+ ctx.putImageData(frame,0,0)
+}
+async function outputCutouts(download){
+ if(busy)return
+ if(!$('#frameHex').reportValidity())return
+ lock(true)
+ statusLine.textContent='Preparing PNG…'
+ try{
+  const color=$('#framePicker').value.toUpperCase()
+  drawCutouts(tile)
+  const blob=await new Promise(resolve=>tile.toBlob(resolve,'image/png'))
+  if(!blob)throw Error()
+  if(download){
+   const a=document.createElement('a')
+   a.href=URL.createObjectURL(blob)
+   a.download='Cutouts-'+tile.width+'x'+tile.height+'.png'
+   document.body.append(a)
+   a.click()
+   a.remove()
+   setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+   lock(false)
+   statusLine.textContent=''
+  }else{
+   post({type:'cutouts',width:tile.width,height:tile.height,color,png:new Uint8Array(await blob.arrayBuffer())})
+  }
+ }catch{
+  fail('Could not create the PNG. Try again.')
+ }finally{
+  tile.width=tile.height=1
+ }
+}
 function update(){
  for(const [id,name,min,max] of controls){
   const input=$('#'+id), field=input.parentNode.querySelector('input')
-  input.style.setProperty('--p',100*(input.value-min)/(max-min)+'%')
+  input.style.setProperty('--p',100*(input.value-min)/(input.max-min)+'%')
   if(document.activeElement!==field)field.value=input.value
  }
  const [w,h]=dimensions()
@@ -420,8 +615,8 @@ $('main').addEventListener('input',update)
 $('#shuffle').onclick=()=>{patterns.length=index;patterns.push({positions:[],inks:[]});index++;update()}
 $('#prev').onclick=()=>{index--;update()}
 $('#reset').onclick=()=>{
- for(const input of document.querySelectorAll('input'))input.value=input.defaultValue
- $('#scale').value='1';$('#format').selectedIndex=0;closeEditor()
+ for(const input of document.querySelectorAll('main input'))input.value=input.defaultValue
+ $('#corner').value='';syncFrameColor();$('#scale').value='1';$('#format').selectedIndex=0;closeEditor()
  patterns.length=1;index=1;colors=original.slice();palette();update()
 }
 // Figma can relay replies through an intermediate sandbox window.
@@ -442,6 +637,9 @@ const tile=document.createElement('canvas')
 function lock(value){
  busy=value
  $('main').inert=value
+ $('#selection').inert=value
+ $('#fit').disabled=value
+ $('#download').disabled=value
  run.toggleAttribute('disabled',value)
 }
 function fail(message){
@@ -456,6 +654,7 @@ $('#fit').onclick=()=>{
 run.onclick=()=>{
  if(busy)return
  closeEditor()
+ if(cutouts)return outputCutouts(false)
  const [width,height]=dimensions()
  total=+$('#count').value
  done=0
@@ -466,11 +665,18 @@ run.onclick=()=>{
 }
 window.onmessage=async event=>{
  const m=event.data?.pluginMessage
+ if(m?.type==='selection'){
+  canFit=m.canFit
+  $('#fit').hidden=singles||cutouts||!canFit
+  selectSticker(m.selected)
+  return
+ }
  if(m?.type==='placed'&&m.request?.startsWith(session+'-')){
   const entry=stamps.get(m.key)
-  if(entry)entry.hash=m.hash
+  if(entry)entry.hashes.set(m.diameter,m.hash)
   if(m.request===session+'-'+sequence){
    clearTimeout(timer)
+   lock(false)
    if(singles)statusLine.textContent='Sticker added.'
   }
   return
@@ -478,8 +684,6 @@ window.onmessage=async event=>{
  if(!m||m.request!==session+'-'+sequence)return
  clearTimeout(timer)
  if(m.type==='mode'){
-  canFit=m.canFit
-  $('#fit').hidden=singles||!canFit
   isSlides=m.slides
   $('#format').disabled=isSlides
   if(isSlides){$('#format').selectedIndex=0;update()}
@@ -503,28 +707,36 @@ window.onmessage=async event=>{
    statusLine.textContent='Preparing '+done+' of '+total+' stickers…'
    post({type:'batch',items})
   }catch(e){post({type:'abort'});fail('Try fewer or smaller stickers.')}
+ }else if(m.type==='cutoutPlaced'){
+  lock(false)
+  statusLine.textContent='Cutouts added as one PNG layer.'
+ }else if(m.type==='resized'){
+  lock(false)
+  statusLine.textContent='Sticker resized.'
  }else if(m.type==='done'&&busy){
   lock(false)
   canFit=false
   $('#fit').hidden=true
-  statusLine.textContent='Double-click a sticker to move it.'
+  statusLine.textContent='Double-click a sticker to move or resize it.'
  }else if(m.type==='error')fail(m.message)
 }
-let singles=false,canFit=false
+let singles=false,cutouts=false,canFit=false
 const tray=$('#tray')
 const stampSeed=crypto.getRandomValues(new Uint32Array(1))[0]
 const stamps=new Map()
 let renderVersion=0
 function stampKey(color,i){
- return [color,i,...['size','grain','shadow','direction','variation'].map(id=>$('#'+id).value)].join('|')
+ return [color,i,...['grain','shadow','direction','variation'].map(id=>$('#'+id).value)].join('|')
 }
 function prepare(color,i){
  const key=stampKey(color,i)
  if(stamps.has(key))return stamps.get(key)
  const c=document.createElement('canvas')
- const size=draw(c,2,true,{color,seed:stampSeed+i}).next().value.size
- const src=c.toDataURL()
- const entry={key,color,size,src}
+ const seed=(stampSeed+i)>>>0
+ const finish={...finishSettings(86),color,seed,lightSeed:(seed^1741)>>>0}
+ // One small thumbnail per color, independent of the requested print size.
+ draw(c,2,true,finish).next()
+ const entry={key,finish,src:c.toDataURL(),hashes:new Map()}
  stamps.set(key,entry)
  return entry
 }
@@ -554,8 +766,11 @@ function renderTray(){
   }
   card.onclick=()=>{
    if(busy||!singles||colors[i]!==color)return
-   const {key,size,hash,src}=prepare(color,i)
-   post({type:'place',sticker:{key,color,size,alpha:+$('#alpha').value/100,hash,png:hash?undefined:src.split(',')[1]}})
+   const {key,finish,hashes}=prepare(color,i)
+   const diameter=+$('#size').value
+   const sticker={key,finish,diameter,alpha:+$('#alpha').value/100,hash:hashes.get(diameter)}
+   if(sticker.hash){lock(true);post({type:'place',sticker})}
+   else renderSticker(finish,diameter,png=>post({type:'place',sticker:{...sticker,png}}))
   }
   return card
  })
@@ -567,20 +782,93 @@ function renderTray(){
  }
  next()
 }
-function setMode(single){
- if(busy)return
+let selection=null,patternSize=86,singleSize=86
+const diameterField=$('#diameter')
+function selectSticker(info){
+ selection=info
+ $('#selection').hidden=!info
+ $('#legacy').hidden=!info||!!info.finish
+ if(!info)return
+ $('#selection').style.setProperty('--selected',info.color)
+ diameterField.value=info.diameter
+ $('#double').disabled=info.diameter*2>+diameterField.max
+}
+async function renderSticker(finish,diameter,send){
+ lock(true)
+ statusLine.textContent='Rendering sticker…'
+ try{
+  const side=diameter*(finish.base+20)/finish.base
+  const pixels=Math.min(4096,Math.ceil(2*Math.max(side,finish.base+20)))
+  const drawing=draw(tile,pixels/side,true,finish,diameter)
+  while(drawing.next().value===null)await new Promise(resolve=>setTimeout(resolve,0))
+  const blob=await new Promise(resolve=>tile.toBlob(resolve,'image/png'))
+  if(!blob)throw Error()
+  send(new Uint8Array(await blob.arrayBuffer()))
+ }catch{
+  fail('Could not render this sticker. Try a smaller diameter.')
+ }finally{
+  tile.width=tile.height=1
+ }
+}
+function resize(diameter){
+ if(busy||!selection)return
+ const {id,hash,color}=selection
+ const seed=crypto.getRandomValues(new Uint32Array(1))[0]
+ const finish=selection.finish||{
+  ...finishSettings(Math.max(40,Math.min(250,selection.diameter))),
+  color,seed,lightSeed:(seed^1741)>>>0
+ }
+ renderSticker(finish,diameter,png=>post({type:'resize',id,hash,diameter,finish,png}))
+}
+$('#selection').onsubmit=e=>{e.preventDefault();resize(+diameterField.value)}
+$('#double').onclick=()=>resize(selection.diameter*2)
+diameterField.onfocus=()=>diameterField.select()
+function syncFrameColor(){
+ const picker=$('#framePicker'),hex=$('#frameHex')
+ hex.value=picker.value.toUpperCase()
+ $('#stock .chip').style.background=picker.value
+}
+$('#framePicker').oninput=syncFrameColor
+$('#frameHex').oninput=e=>{
+ if(!e.target.validity.valid)return
+ const color='#'+e.target.value.replace(/^#/,'')
+ $('#framePicker').value=color
+ $('#stock .chip').style.background=color
+}
+$('#frameHex').onfocus=e=>e.target.select()
+$('#frameHex').onblur=e=>{if(e.target.validity.valid)syncFrameColor()}
+$('#frameHex').onkeydown=e=>{if(e.key==='Enter')e.target.blur()}
+$('#download').onclick=()=>outputCutouts(true)
+syncFrameColor()
+
+function setMode(mode){
+ const single=mode==='single'
+ if(busy||$('#'+mode+'Mode').getAttribute('aria-pressed')==='true')return
+ if(single!==singles){
+  const slider=$('#size')
+  if(single)patternSize=slider.value
+  else singleSize=slider.value
+  slider.max=slider.parentNode.querySelector('input').max=single?1920:250
+  slider.value=single?singleSize:patternSize
+ }
  closeEditor()
  singles=single
+ cutouts=mode==='cutout'
  document.body.classList.toggle('singles',single)
- $('#singleMode').setAttribute('aria-pressed',String(single))
- $('#patternMode').setAttribute('aria-pressed',String(!single))
+ document.body.classList.toggle('cutouts',cutouts)
+ for(const button of document.querySelectorAll('.modes button'))
+  button.setAttribute('aria-pressed',String(button.id===mode+'Mode'))
+ $('#layout h2').textContent=cutouts?'Holes':'Stickers'
+ $('#shadows h2').textContent=cutouts?'Inner shadow':'Shadow'
+ $('label[for=grain]').textContent=cutouts?'Edge grain':'Grain'
+ canvas.setAttribute('aria-label',cutouts?'Cutout preview':'Sticker preview')
  run.hidden=single
- $('#fit').hidden=single||!canFit
+ run.textContent=cutouts?'Insert cutouts':'Insert stickers'
+ $('#fit').hidden=single||cutouts||!canFit
  statusLine.textContent=single?'Click a sticker to insert it.':''
  update()
 }
-$('#singleMode').onclick=()=>setMode(true)
-$('#patternMode').onclick=()=>setMode(false)
+for(const mode of ['pattern','single','cutout'])$('#'+mode+'Mode').onclick=()=>setMode(mode)
 
 palette();update();post({type:'ready'})
 </script>

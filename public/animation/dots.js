@@ -1,14 +1,12 @@
-import {key as linesKey,clamp} from './line-scene.js'
-import {coneKey} from './cone-scene.js'
-import {zoomKey} from './line-zoom-scene.js'
-import {longKey,readLong,longDrawing} from './long-cone.js'
+import {clamp} from './line-scene.js'
+import {dotsSource,dotsKey as key,backdropKeys,readShots} from './dots-scene.js'
 import {coneGeometry} from './line-path.js'
-import {runtime} from './cone-render.js'
-import {sliders,transport,exportPanel} from './sequence-ui.js'
-import {renderDownload} from './line-export.js'
-import {dotDrawing,dotDefaults,validShots,newDot,maxDots,flights,shotTime,place,target,flightFields,dotFields} from './dots-render.js'
+import {savedDefault,setDefault,defaultButton} from './defaults.js'
+import {sliders,transport,exportPanel} from './sequence-ui.js?v=cone-7'
+import {renderDownload} from './line-export.js?v=dots-11'
+import {dotDrawing,dotDefaults,validShots,newDot,maxDots,flights,shotTime,place,target,flightFields,dotFields} from './dots-render.js?v=dots-11'
 
-const key='idep.dotFlights.v1'
+const readSource=await dotsSource()
 const $=id=>document.getElementById(id)
 const canvas=document.querySelector('.preview canvas'),ctx=canvas.getContext('2d')
 const form=$('controls')
@@ -18,15 +16,17 @@ canvas.setAttribute('aria-label','Drag a dot or click inside the far oval to pla
 document.querySelector('.transport').insertAdjacentHTML('afterend',`
  <div class="row trackTitle"><h2>Flights</h2><button id="first">First frame</button><button id="last">Last frame</button></div>
  <div id="sequenceTracks"></div>
- <div class="row foot"><span>Drag a dot or click inside the far oval to place it.</span><button id="screen">Full screen</button></div>`)
+ <div class="row foot"><span id="dotHint"></span><button id="screen">Full screen</button></div>`)
 form.innerHTML=`
  <section>
-  <div class="row"><h2>Dots</h2><button id="undo">Undo</button><button id="reset">Reset</button><button id="add">+ Dot</button></div>
+  <div class="row"><h2>Dots</h2><button id="undo">Undo</button>${defaultButton}<button id="reset">Reset</button><button id="add">+ Dot</button></div>
+  <div id="dotEditor">
   <div id="choices" role="group" aria-label="Select a dot"></div>
   <div class="row"><h2 id="selected"></h2><label class="color">Color <input type="color" aria-label="Dot color" id="dotColor"></label><button id="remove">Remove</button></div>
   ${sliders(dotFields)}
+  </div>
  </section>
- <section>
+ <section id="flightEditor">
   <div class="row"><h2>All flights</h2><label class="check"><input id="repeat" type="checkbox" checked>Loop</label></div>
   ${sliders(flightFields)}
  </section>
@@ -34,27 +34,24 @@ form.innerHTML=`
 form.querySelectorAll('button').forEach(b=>b.type='button')
 form.onsubmit=e=>e.preventDefault()
 
-let scene,o,base,s,tracks,total,draw,editing,index=0
+let scene,o,coneFrame,base,s,tracks,total,draw,editing,index=0
 const history=[]
-const {pause,play,seek}=transport(()=>total,t=>{
+const {pause,play,seek,refresh:repaint}=transport(()=>total,t=>{
  draw(t)
  $('sequenceTracks').style.setProperty('--pos',100*t/total+'%')
-},canvas.parentNode)
+},canvas.parentNode,()=>tracks.length?[s.delay,total-s.delay-s.hold,s.hold]:[0,0,total])
 function load(){
- const source=readLong()
+ const source=readSource()
  scene=source.scene
  o=source.outline
- base=longDrawing(ctx,{...scene,longCone:o})(runtime(o))
+ base=source.base
+ coneFrame=source.coneFrame
  $('message').textContent=source.warning
- s=dotDefaults(scene.lines)
- try{
-  const saved=JSON.parse(localStorage.getItem(key))
-  if(validShots(saved))s=saved
- }catch{}
+ s=readShots()
  history.length=0
  index=0
  refresh(0)
- play(0)
+ if(tracks.length)play(0)
 }
 function save(){
  try{localStorage.setItem(key,JSON.stringify(s))}
@@ -66,11 +63,15 @@ function checkpoint(){
 }
 function sync(){
  const d=s.dots[index]
- $('selected').textContent='Dot '+(index+1)
- $('dotColor').value=d.color
  $('undo').disabled=!history.length
  $('add').disabled=s.dots.length===maxDots
- $('remove').disabled=s.dots.length===1
+ $('dotEditor').hidden=$('flightEditor').hidden=!d
+ $('dotHint').textContent=d?'Drag a dot or click inside the far oval to place it.':''
+ canvas.style.cursor=d?'':'default'
+ canvas.setAttribute('aria-label',d?$('dotHint').textContent:'Completed cone')
+ if(!d)return
+ $('selected').textContent='Dot '+(index+1)
+ $('dotColor').value=d.color
  for(const el of form.querySelectorAll('[data-key]')){
   const k=el.dataset.key,value=d[k]??s[k]
   if(el.type==='range'||el!==document.activeElement)el.value=value
@@ -95,7 +96,9 @@ function refresh(at){
  draw=dotDrawing(ctx,base,o,s,tracks)
  rows()
  sync()
- seek(at??total)
+ if(!tracks.length)seek(0)
+ else if(at===undefined)repaint()
+ else seek(at)
 }
 function update(){
  refresh()
@@ -104,7 +107,7 @@ function update(){
 function select(i){
  index=i
  sync()
- seek(total)
+ repaint()
 }
 $('choices').onclick=e=>{
  const b=e.target.closest('[data-dot]')
@@ -119,18 +122,24 @@ $('add').onclick=()=>{
  if(s.dots.length>=maxDots)return
  checkpoint()
  index=s.dots.length
- const options=Array.from({length:maxDots},(_,i)=>newDot((index+i)%maxDots,scene.lines))
+ const options=Array.from({length:maxDots},(_,i)=>newDot((index+i)%maxDots))
  s.dots.push(options.find(p=>s.dots.every(d=>Math.hypot(p.u-d.u,p.v-d.v)>15))??options[0])
  update()
+ if(s.dots.length===1)play(0)
 }
 $('remove').onclick=()=>{
- if(s.dots.length<2)return
+ if(!s.dots.length)return
  checkpoint()
  s.dots.splice(index,1)
- index=Math.min(index,s.dots.length-1)
+ index=Math.max(0,Math.min(index,s.dots.length-1))
  update()
 }
-$('reset').onclick=()=>{checkpoint();s=dotDefaults(scene.lines);index=0;update()}
+setDefault(key,()=>s)
+$('reset').onclick=()=>{
+ checkpoint()
+ const saved=savedDefault(key)
+ s=validShots(saved,true)?saved:dotDefaults()
+ index=0;update()}
 $('undo').onclick=()=>{
  if(!history.length)return
  const last=history.pop()
@@ -152,19 +161,14 @@ form.addEventListener('input',e=>{
  else s[k]=el.valueAsNumber
  update()
 })
-form.addEventListener('change',e=>{
- editing=null
- const k=e.target.dataset.key
- if(k==='rate')play(tracks[index].start)
- if(k==='speed'||k==='interval')play(0)
-})
+form.addEventListener('change',()=>{editing=null})
 form.addEventListener('focusout',e=>{
  editing=null
  const k=e.target.dataset.key
- if(k)e.target.value=s.dots[index][k]??s[k]
+ if(k&&s.dots[index])e.target.value=s.dots[index][k]??s[k]
 })
 canvas.onpointerdown=e=>{
- if(!e.isPrimary||e.button!==0||document.fullscreenElement)return
+ if(!tracks.length||!e.isPrimary||e.button!==0||document.fullscreenElement)return
  const bounds=canvas.getBoundingClientRect()
  const point=ev=>[(ev.clientX-bounds.left)*1920/bounds.width,(ev.clientY-bounds.top)*1080/bounds.height]
  const [x,y]=point(e)
@@ -194,7 +198,7 @@ canvas.onpointerdown=e=>{
   place(o,d,px+dx,py+dy)
   tracks[index].end=target(o,d)
   sync()
-  seek(total)
+  repaint()
  }
  if(closest===null)move(e)
  canvas.onpointermove=move
@@ -205,9 +209,10 @@ canvas.onpointerdown=e=>{
 }
 for(const format of ['mp4','gif'])$(format).onclick=()=>{
  pause()
- renderDownload({...scene,longCone:o,shots:s,total,format,width:1920,height:1080,
-  transparent:format==='gif'&&$('alpha').checked,mp4Fps:60,gifFps:25,bg:'#ffffff',ball:'#000000'},'dots')
+ const transparent=format==='gif'&&$('alpha').checked
+ renderDownload({...scene,outline:o,base:transparent?coneFrame(true):base,shots:s,total,format,width:1920,height:1080,
+  transparent,mp4Fps:60,gifFps:25,bg:'#ffffff',ball:'#000000'},'dots')
 }
-window.addEventListener('storage',e=>{if([linesKey,coneKey,zoomKey,longKey].includes(e.key))load()})
+window.addEventListener('storage',e=>{if(!e.key||backdropKeys.includes(e.key))load()})
 window.addEventListener('pageshow',e=>{if(e.persisted)load()})
 load()

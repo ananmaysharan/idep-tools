@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <title>Inspect ink · IDEP</title>
+    <link rel="stylesheet" href="live.css" />
+    <link rel="stylesheet" href="recognition.css" />
+  </head>
+  <body>
+    <header>
+      <div class="row">
+        <a class="lab-link" href="/">Live sketch</a><span>/</span>
+        <h1>Inspect ink</h1>
+        <span>/</span><a href="turns.html" class="lab-link">Review voice</a>
+      </div>
+      <div class="row">
+        <select aria-label="Recording" id="take" hidden></select>
+        <input type="file" multiple hidden id="files" accept=".json,application/json" />
+        <button id="open" class="primary">Open recording</button>
+      </div>
+    </header>
+    <main>
+      <p id="error" role="alert" hidden></p>
+      <button id="drop">
+        <strong>Drop a pen recording here</strong
+        ><span>Choose one or more Live Sketch recordings (.json).</span
+        ><span>Recognition runs on this Mac. Audio and transcripts stay out of the test.</span>
+      </button>
+      <section id="work" hidden>
+        <div class="views">
+          <section>
+            <div class="bar">
+              <h2>Notebook</h2>
+              <span id="counts"></span>
+            </div>
+            <canvas
+              id="paper"
+              width="1920"
+              height="1080"
+              aria-label="Recorded pen strokes and original frame"
+            ></canvas>
+          </section>
+          <section>
+            <div class="bar">
+              <h2>Slide</h2>
+              <div class="row">
+                <select id="stream" aria-label="Sample stream">
+                  <option value="restored">Restored</option>
+                  <option value="filtered">SDK filter</option>
+                  <option value="raw">Raw pen</option>
+                </select>
+                <select id="show" aria-label="Show grouping">
+                  <option value="lines">Lines</option>
+                  <option value="words">Words</option>
+                  <option value="blocks">Blocks</option>
+                  <option value="none">Ink only</option>
+                </select>
+              </div>
+            </div>
+            <canvas
+              id="slideInk"
+              width="1920"
+              height="1080"
+              aria-label="Mapped ink and grouping"
+            ></canvas>
+          </section>
+        </div>
+        <div class="transport">
+          <button id="play">Play</button>
+          <input type="range" aria-label="Recording time" id="seek" min="0" step="1" />
+          <output id="time"></output>
+          <select id="rate" aria-label="Playback speed">
+            <option value="1">1×</option>
+            <option value="2">2×</option>
+            <option value="4" selected>4×</option>
+            <option value="8">8×</option>
+          </select>
+          <button id="last">End</button>
+        </div>
+        <div class="bar results">
+          <div class="row">
+            <h2>Recognition</h2>
+            <span id="summary"></span>
+          </div>
+          <button class="primary" id="run">Read lines</button>
+        </div>
+        <div class="table">
+          <table>
+            <thead>
+              <tr id="head">
+                <th>Line</th>
+              </tr>
+            </thead>
+            <tbody id="body"></tbody>
+          </table>
+        </div>
+        <p id="note" role="status"></p>
+      </section>
+    </main>
+    <script type="module" src="recognition.js"></script>
+  </body>
+</html>

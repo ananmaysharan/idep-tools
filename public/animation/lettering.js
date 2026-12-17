@@ -6,37 +6,54 @@ export function lettering(parent){
  const canvas=parent.appendChild(document.createElement('canvas'))
  const ctx=canvas.getContext('2d')
  const measurer=document.createElement('canvas').getContext('2d')
- const sprites=new Map()
+ const sprites=new Map(),widths=new Map()
+ let pixels=0
  let res=8,dirty,still
  const font=(weight,size,scale)=>weight+' '+size*scale+'px Areal, Arial'
  function measure(text,weight,size,tracking){
+  const key=[text,weight,size,tracking].join('|')
+  if(widths.has(key))return widths.get(key)
   measurer.font=font(weight,size,1)
   measurer.letterSpacing=size*tracking+'px'
-  return measurer.measureText(text).width
+  const width=measurer.measureText(text).width
+  if(widths.size>=256)widths.clear()
+  widths.set(key,width)
+  return width
  }
  // The sprite's left padding is half the size, and its baseline sits 0.34
  // of the size below the item's centre line.
  function sprite({text,weight,size,tracking,color='#000'}){
   const key=[text,weight,size,tracking,color,res].join('|')
   let made=sprites.get(key)
-  if(made)return made
+  if(made){
+   sprites.delete(key)
+   sprites.set(key,made)
+   return made
+  }
   const width=measure(text,weight,size,tracking)
   const scale=Math.max(1,Math.min(res,Math.floor(15000/(width+size)),Math.floor(Math.sqrt(14000000/((width+size)*size*1.6)))))
-  const source=document.createElement('canvas')
-  source.width=Math.ceil((width+size)*scale)
-  source.height=Math.ceil(size*1.6*scale)
+  const source=new OffscreenCanvas(Math.ceil((width+size)*scale),Math.ceil(size*1.6*scale))
   const type=source.getContext('2d')
   type.font=font(weight,size,scale)
   type.letterSpacing=size*scale*tracking+'px'
   type.fillStyle=color
   type.fillText(text,size*.5*scale,size*1.14*scale)
-  made={source,width,scale}
+  // Keep recent sizes across a drag, bounded by texture memory.
+  pixels+=source.width*source.height
+  while(pixels>32000000&&sprites.size){
+   const oldest=sprites.keys().next().value
+   const {source}=sprites.get(oldest)
+   pixels-=source.width*source.height
+   source.close()
+   sprites.delete(oldest)
+  }
+  made={source:source.transferToImageBitmap(),width,scale}
   sprites.set(key,made)
   return made
  }
  function prepare(s){
   const next=Math.max(8,Math.ceil(s.scale*2))
-  if(next!==res){res=next;sprites.clear();still=null}
+  if(next!==res){res=next;still=null}
   return measure(s.word,500,s.size,-.02)
  }
  function draw(items,views,ratio){
@@ -59,10 +76,12 @@ export function lettering(parent){
    const k=w/1920*focal/z
    for(const item of items){
     if(item.alpha<=0)continue
-    const {source,width,scale}=sprite(item)
+    const width=measure(item.text,item.weight,item.size,item.tracking)
     const left=item.align==='center'?item.x-width/2:item.x
     const dx=w/2+(left-item.size*.5-x)*k
     const dy=canvas.height/2+(item.y+(item.dy||0)-item.size*.8-y)*k
+    if(dx>w||dy>canvas.height||dx+(width+item.size+1)*k<0||dy+(item.size*1.6+1)*k<0)continue
+    const {source,scale}=sprite(item)
     const sw=source.width*k/scale,sh=source.height*k/scale
     if(dx+sw<0||dx>w||dy+sh<0||dy>canvas.height)continue
     ctx.globalAlpha=item.alpha/views.length

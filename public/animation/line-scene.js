@@ -38,7 +38,7 @@ function parse(json){
    (l.freeEnd===undefined||hasFields(l.freeEnd,endFields))&&typeof l.dot==='boolean'&&
    typeof l.dotColor==='string'&&/^#[0-9a-f]{6}$/i.test(l.dotColor)&&
    (l.wrapPhase===undefined||Number.isInteger(l.wrapPhase)&&l.wrapPhase>=0&&l.wrapPhase<360)&&
-   Number.isFinite(l.x)&&l.x>=392&&l.x<5600&&Number.isFinite(l.y)&&Math.abs(l.y)<6000&&
+   Number.isFinite(l.x)&&l.x>=250&&l.x<6700&&Number.isFinite(l.y)&&Math.abs(l.y)<6000&&
    typeof l.color==='string'&&/^#[0-9a-f]{6}$/i.test(l.color)&&offsetsValid(l.edits)&&offsetsValid(l.wrapEdits)))
   throw Error('Invalid line settings')
  return s

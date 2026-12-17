@@ -1,3 +1,5 @@
+import {retime} from './playback.js'
+import {savedDefault,setDefault} from './defaults.js'
 import {draw,ease,quartCSS,timing} from './motion.js'
 const $=id=>document.getElementById(id)
 const form=document.querySelector('form'),ctx=document.querySelector('canvas').getContext('2d')
@@ -39,6 +41,7 @@ function playback(run){
  if(run)frame=requestAnimationFrame(tick)
 }
 function update(changed){
+ const previous=settings
  const s=settings={frame:slide}
  for(const key of ['width','height','mp4Fps','gifFps','ramp'])s[key]=+$(key).value
  const scale=$('mp4Scale')
@@ -66,17 +69,22 @@ function update(changed){
  s.trail=$('trail').checked
  s.timing=timing(s)
  s.total=s.timing.total
- if(changed==='initial')phase=0
- if(changed==='middle'||changed==='ramp')phase=s.timing.slow/s.total
- if(changed==='finish')phase=(s.timing.slow+s.ramp)/s.total
+ if(previous&&['initial','middle','ramp','finish'].includes(changed)){
+  const time=phase*previous.total
+  const spans=shot=>[shot.timing.slow,shot.ramp,shot.timing.hold]
+  const next=retime(time,spans(previous),spans(s))
+  start+=(time-next)*1000
+  phase=next/s.total
+ }
  if(ctx.canvas.width!==s.width)ctx.canvas.width=s.width
  if(ctx.canvas.height!==s.height)ctx.canvas.height=s.height
  ctx.canvas.style.setProperty("--ratio",s.width/s.height)
  $('end').value=s.total.toFixed(2)
  Array.from($('palette').children).forEach((b,i)=>b.setAttribute('aria-pressed',palette[i]===s.ball))
- $('spacing').innerHTML=Array.from({length:19},(_,i)=>
+ if(previous?.ball!==s.ball||previous.ease!==s.ease)$('spacing').innerHTML=Array.from({length:19},(_,i)=>
   '<circle cx="'+(7+276*ease(i/18,s.ease))+'" cy="14" r="5" fill="'+s.ball+'" fill-opacity=".72" stroke="#0001"/>').join('')
- playback(playing)
+ if(!playing)paint()
+ else if(!changed)start=performance.now()-phase*s.total*1000
 }
 $('play').onclick=()=>playback(!playing)
 $('restart').onclick=()=>{phase=0;playback(true)}
@@ -113,13 +121,17 @@ document.addEventListener('input',({target:t})=>{
  update(t.id.replace(/Value$/,''))
 })
 form.onsubmit=e=>e.preventDefault()
+const defaultKey='idep.side-to-side.v1'
 form.querySelector('[type=reset]').onclick=e=>{
  e.preventDefault()
  form.reset()
  revision++
  phase=0
  setSlide(null,null)
+ const saved=savedDefault(defaultKey)
+ if(saved)try{applyParams(saved)}catch{}
 }
+setDefault(defaultKey,()=>({...parameters(),frame:null}))
 update()
 playback(!matchMedia('(prefers-reduced-motion: reduce)').matches)
 
@@ -295,7 +307,11 @@ $('history').onclick=()=>{
 $('close').onclick=()=>dialog.close()
 $('apply').onclick=()=>{
  try{
-  const p=JSON.parse($('json').value)
+  applyParams(JSON.parse($('json').value))
+  dialog.close()
+ }catch(e){$('jsonError').textContent=e.message}
+}
+function applyParams(p){
   if(p?.animation!=='Side to side')throw Error('Use settings from Side to side.')
   if(p.frame!==null&&(!info||!p.frame||['name','width','height'].some(k=>p.frame[k]!==info[k])))
    throw Error('Load the matching PNG first or set frame to null.')
@@ -318,8 +334,6 @@ $('apply').onclick=()=>{
   revision++
   if(!p.frame)setSlide(null,null)
   else update()
-  dialog.close()
- }catch(e){$('jsonError').textContent=e.message}
 }
 
 function validateNumbers(values,canvas){

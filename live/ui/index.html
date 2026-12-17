@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <title>Live Sketch · IDEP</title>
+    <link rel="stylesheet" href="live.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <div class="row devices">
+          <button id="pen" class="icon pen">Connect pen</button>
+          <span class="divider"></span>
+          <button id="mic" class="icon mic" aria-pressed="false">Enable voice</button>
+          <div id="engines" class="choices" role="group" aria-label="Voice recognition">
+            <button value="local" aria-pressed="true" title="Recognize speech on this Mac">Local</button>
+            <button value="realtime" aria-pressed="false"
+              title="Send audio and slide content to OpenAI while listening">Realtime</button>
+          </div>
+          <button id="mute" disabled title="Mute or unmute (M)">Mute</button>
+        </div>
+        <div class="row actions">
+          <button id="flag" hidden title="Flag the last request (F)">Flag</button>
+          <button id="record" aria-pressed="false" title="Record pen strokes and voice transcripts">Record</button>
+          <button id="commands" class="icon settings" aria-haspopup="dialog" aria-label="Settings" title="Settings"></button>
+          <button class="primary icon present" id="present" popovertarget="presentOptions">Present</button>
+          <div id="presentOptions" popover role="group" aria-label="Presentation options">
+            <button id="fillTab">Fill tab<span>Hide controls. Press Esc to edit.</span></button>
+            <button id="full">Full screen<span>Hide the browser and controls.</span></button>
+            <button id="openAudience">Audience window<span>Keep the controls on this screen.</span></button>
+          </div>
+        </div>
+      </header>
+      <div class="workspace">
+        <section class="stage" aria-label="Cover">
+          <div
+            id="slide"
+            tabindex="0"
+            role="application"
+            aria-label="Slide. Draw or write with a mouse, stylus or connected pen."
+          >
+            <img id="backup" alt="Finished cover" hidden />
+            <svg viewBox="0 0 1920 1080" xmlns="http://www.w3.org/2000/svg">
+              <g
+                id="drawings"
+                fill="none"
+                stroke="#111"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              ></g>
+              <foreignObject width="1920" height="1080" pointer-events="none">
+                <div xmlns="http://www.w3.org/1999/xhtml" id="type"></div>
+              </foreignObject>
+              <g id="stickers"></g>
+              <g id="ink" fill="none" stroke="#111" stroke-linecap="round" stroke-linejoin="round"></g>
+            </svg>
+          </div>
+          <div class="toolbar">
+            <div id="history" class="row history">
+              <button class="icon undo" id="undo" disabled title="Undo (⌘Z)">Undo</button>
+              <button class="icon reset" id="reset" disabled>Reset</button>
+            </div>
+            <div class="row tools" id="tools">
+              <span id="hint"></span>
+              <button class="link" id="skip">Skip frame</button>
+              <select id="font" aria-label="Font" hidden>
+                <option value="" disabled>Choose font</option>
+              </select>
+              <button id="commit" hidden title="Typeset handwriting (Enter)">Typeset</button>
+              <button id="manual" hidden>Enter text</button>
+              <button id="convert" hidden>Make stickers</button>
+              <button id="more" hidden>Add more</button>
+              <button id="expand" hidden>Expand IDEP</button>
+            </div>
+            <div class="row views">
+              <button id="edit" class="icon edit" aria-controls="inspector" aria-expanded="false" hidden>Edit</button>
+              <button id="prepared" class="icon eye" aria-pressed="false">Show finished cover</button>
+            </div>
+          </div>
+          <input id="override" placeholder="Type a line and press Enter" aria-label="Enter text" hidden />
+        </section>
+        <aside id="inspector" aria-label="Edit cover" hidden>
+          <div class="panel-title">
+            <h2>Edit cover</h2>
+            <button id="closeEdit" class="icon close" aria-label="Close editor"></button>
+          </div>
+          <div class="row between text-heading">
+            <h3>Text</h3>
+            <button class="link" id="selectAll" hidden>Select all</button>
+          </div>
+          <ol id="steps"></ol>
+          <div id="arrange" role="group" aria-label="Text layout" hidden>
+            <div class="choices" id="flow" role="group" aria-label="Arrangement">
+              <button data-flow="free" title="Keep current positions and release the stack">
+                Free
+              </button>
+              <button data-flow="column">Column</button><button data-flow="row">Row</button>
+            </div>
+            <div class="choices" id="edges" role="group" aria-label="Align selected blocks">
+              <button data-align="start">Left</button><button data-align="center">Center</button
+              ><button data-align="end">Right</button>
+            </div>
+            <label id="gapLabel" hidden
+              >Gap <input id="gap" type="number" min="0" max="1920" step="any"
+            /></label>
+            <label
+              >Size
+              <input id="textSize" type="number" min="12" max="240" step="any" placeholder="Mixed"
+            /></label>
+            <button id="centerSlide">Center on slide</button>
+          </div>
+          <form id="batchForm" hidden>
+            <h3>Stickers</h3>
+            <select id="batch" aria-label="Sticker group"></select>
+            <label
+              >Count <input type="number" min="0" max="120" value="12" required id="count"
+            /></label>
+            <select id="region" aria-label="Region"></select>
+            <select id="color" aria-label="Sticker color"></select>
+            <button type="submit" class="primary" id="applyBatch">Add stickers</button>
+          </form>
+        </aside>
+      </div>
+      <div class="status" role="status">
+        <span id="connection"></span><span id="heard"></span><span id="read"></span>
+        <span id="storage"></span><span id="warming">Loading handwriting…</span>
+        <span id="cost" hidden title="Estimated OpenAI cost this session"></span>
+      </div>
+    </main>
+    <dialog id="guide" aria-labelledby="guide-title">
+      <form method="dialog" class="panel-title">
+        <h2 id="guide-title">Settings</h2>
+        <button class="icon close" aria-label="Close settings" autofocus></button>
+      </form>
+      <section>
+        <h3>Voice</h3>
+        <label><input type="checkbox" id="visual" checked /> Share slide previews with Realtime</label>
+        <p>Sends suggested readings and a slide image for new handwriting or uncertain shapes.</p>
+        <label><input type="checkbox" id="early" /> Faster replies in Realtime</label>
+        <p>Starts after a 350 ms pause. Applies next time you enable voice.</p>
+        <label for="spellings">Spelling hints</label>
+        <input id="spellings" placeholder="Names or terms, separated by commas"
+          maxlength="500" autocomplete="off" />
+        <p>Always included · <span id="defaults"></span></p>
+      </section>
+      <section>
+        <label class="between" for="mode">Writing mode
+          <select id="mode">
+            <option value="sketch">Sketch</option>
+            <option value="free">Free text</option>
+            <option value="guided">Guided cover</option>
+          </select>
+        </label>
+        <p id="modeNote" hidden>Reset the cover to change modes.</p>
+      </section>
+      <section>
+        <h3>Recording</h3>
+        <label><input type="checkbox" id="saveAudio" /> Include microphone audio</label>
+        <p>Recordings include pen strokes and voice transcripts.</p>
+        <div class="row inspect">
+          <button class="link" id="replay">Replay file</button>
+          <a href="recognition.html" target="_blank" rel="noopener">Inspect ink ↗</a>
+          <a href="turns.html" target="_blank" rel="noopener">Review voice ↗</a>
+        </div>
+        <input id="take" type="file" accept=".json,application/json" hidden />
+      </section>
+      <section>
+        <h3>Voice commands</h3>
+        <dl>
+          <dt>Text</dt><dd>“Use Helvetica”</dd>
+          <dt>Stickers</dt><dd>“Make these stickers”</dd>
+          <dt>Repeat</dt><dd>“Add twelve on the right”</dd>
+          <dt>Style</dt><dd>“Make those blue”</dd>
+          <dt>Title</dt><dd>“Make the title bigger”</dd>
+          <dt>IDEP</dt><dd>“Use the full form”</dd>
+          <dt>Undo</dt><dd>“Undo that”</dd>
+        </dl>
+        <h3>While presenting</h3>
+        <p>T typesets handwriting. S turns circles into stickers. + adds more. E expands IDEP. M mutes or resumes voice.</p>
+      </section>
+    </dialog>
+    <script type="module" src="app.js"></script>
+  </body>
+</html>

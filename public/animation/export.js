@@ -1,13 +1,23 @@
 import {linePalette} from './line-palette.js'
 import {background,draw as ballDraw} from './motion.js'
 async function renderer(ctx,s){
- if(s.longCone){
-  const {extensionRenderer}=await import('./dots-render.js')
+ if(s.future){
+  const {futureRenderer}=await import('./future-render.js?v=future-6')
+  const draw=futureRenderer(ctx,s)
+  return (_,settings,f)=>draw(f*s.total)
+ }
+ if(s.shots||s.longCone){
+  const {extensionRenderer}=await import('./dots-render.js?v=dots-11')
   return extensionRenderer(ctx,s)
  }
  if(s.lineZoom){
   const {zoomRenderer}=await import('./line-zoom-render.js')
   return zoomRenderer(ctx,s)
+ }
+ if(s.slideLayers){
+  const {focusRenderer}=await import('./cone-focus.js?v=cone-7')
+  const draw=focusRenderer(s.slideLayers,s.outline,s.transparent)
+  return (_,settings,f)=>draw(ctx,f*s.total)
  }
  if(s.outline){
   const {coneRenderer}=await import('./cone-render.js')
@@ -80,7 +90,7 @@ async function gif(s){
  }
  const threshold=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5]
  const a=rgb(s.bg),b=rgb(s.ball),steps=255-slideColors.length
- const pens=s.lines?linePalette([...s.lines,...[s.outline,s.longCone].filter(Boolean),...(s.shots?.dots??[])]):null
+ const pens=s.lines?linePalette([...s.lines,...(s.base||s.future?[{color:"#000000"}]:[]),...[s.outline,s.longCone].filter(Boolean),...(s.shots?.dots??[])]):null
  const palette=pens?pens.palette:slideColors.concat(Array.from({length:steps+1},(_,k)=>
   a.map((v,j)=>Math.round(v+(b[j]-v)*k/steps))))
  for(let i=0;i<n;i++){

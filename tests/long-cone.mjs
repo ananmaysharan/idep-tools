@@ -13,7 +13,7 @@ const source={...scene,outline,lineZoom}
 const o=longDefaults(source)
 assert.deepEqual(o.tip,[96,616])
 assert(o.length>outline.length/lineZoom.zoom)
-const shots=dotDefaults(scene.lines)
+const shots=dotDefaults()
 assert(validShots(shots))
 assert(!validShots({...shots,speed:0}))
 assert(!validShots({...shots,dots:[]}))
@@ -40,8 +40,10 @@ for(const zoom of [1,2,3.65,8]){
     for(const [dx,dy] of [[0,0],[10,60],[3000,20],[-100,-2500]]){
      place(c,d,cx+dx,center+dy)
      const end=target(c,d)
-     assert.equal(end.aspect,rx/ry)
-     assert(Math.hypot((end.x-cx)/rx,(end.y-center)/ry)+end.size*.56/ry<=1)
+     for(let a=0;a<2*Math.PI;a+=.1){
+      const r=end.size/2
+      assert(Math.hypot((end.x+r*end.aspect*Math.cos(a)-cx)/rx,(end.y+r*Math.sin(a)-center)/ry)<=1)
+     }
     }
    }
   }
@@ -60,18 +62,20 @@ for(const f of tracks){
   const p=pose(o.tip,f,t)
   assert.equal(p.x,f.end.x)
   assert.equal(p.y,f.end.y)
-  assert.equal(p.sx,p.sy,'A landed sticker always retains the base projection')
+  assert.ok(p.sx>=f.end.aspect&&p.sx<=1)
+  if(t>=f.land+.12)assert.equal(p.sx,f.end.aspect)
  }
 }
 
 // Record the transforms in place of browser rasterization. The ink,
-// dashed paths and sticker textures are produced by the actual renderers.
+// dashed paths and dot geometry are produced by the actual renderers.
 const ctx={
  createImageData:(w,h)=>({data:new Uint8ClampedArray(w*h*4)}),
  putImageData(frame){this.frame=frame;this.draws=[]},
  getImageData(){return this.background},
  save(){},restore(){},clearRect(){this.draws=[]},fillRect(){},
- drawImage(canvas,...args){this.draws.push(args)}
+ drawImage(canvas,...args){this.draws.push(args)},
+ beginPath(){},clip(){},fill(){this.draws.push(this.shape)},ellipse(x,y,rx,ry){this.shape=[x,y,rx,ry]}
 }
 globalThis.OffscreenCanvas=class {
  constructor(width,height){this.width=width;this.height=height}
@@ -99,8 +103,9 @@ for(const transparent of [false,true]){
  shoot(ctx,settings,(n-1)/n)
  assert.equal(ctx.draws.length,shots.dots.length)
  ctx.draws.forEach(([x,y,w,h],i)=>{
-  assert.equal(x+w/2,tracks[i].end.x)
-  assert.equal(y+h/2,tracks[i].end.y)
+  assert.equal(x,tracks[i].end.x)
+  assert.equal(y,tracks[i].end.y)
+  assert.ok(Math.abs(w/h-tracks[i].end.aspect)<1e-8)
  })
  shoot(ctx,settings,0)
  assert.deepEqual(ctx.frame.data,both)
