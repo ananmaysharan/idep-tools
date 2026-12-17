@@ -1,4 +1,4 @@
-import { paperDot, stickerColors } from '/wire/stickers.js'
+import { paperDot, stickerColors } from './wire/stickers.js'
 
 // Reuse a small set of high-resolution sprites across both windows. Each
 // image has transparent padding for the paper edge and the contact shadow.

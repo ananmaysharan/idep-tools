@@ -1,4 +1,4 @@
-import { stickerColors } from '/wire/stickers.js'
+import { stickerColors } from './wire/stickers.js'
 import { colors } from './actions.mjs'
 import { cues, fonts } from './cues.mjs'
 import { idsFor } from './edits.mjs'

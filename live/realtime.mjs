@@ -89,7 +89,7 @@ Use IDs or groups: ink (handwriting), loops (drawn ellipses), text, stickers, ci
 async function apiKey() {
   if (process.env.OPENAI_API_KEY) return process.env.OPENAI_API_KEY
   try {
-    return parseEnv(await readFile(new URL('../.env.local', import.meta.url), 'utf8'))
+    return parseEnv(await readFile(process.env.IDEP_CONFIG || new URL('../.env.local', import.meta.url), 'utf8'))
       .OPENAI_API_KEY
   } catch {
     return null

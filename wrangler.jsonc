@@ -5,6 +5,10 @@
   "observability": {
     "enabled": true
   },
+  "build": {
+    "command": "node live/build-site.mjs",
+    "watch_dir": "live"
+  },
   "assets": {
     "directory": "./public"
   }

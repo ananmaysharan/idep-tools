@@ -1,14 +1,15 @@
+import { post } from './companion.mjs'
 import { realtimeMic } from './realtime.mjs'
 import { localTurns } from './local-edits.mjs'
 import { localMic } from './local-mic.js'
 import { penStream } from './pen.mjs'
-import { connectPen } from '/wire/pen.js'
+import { connectPen } from './wire/pen.js'
 
 // Pace Local edits from the end of speech, including recognition and queue time.
 const localResponseMs = 1000
 
 export async function local(path, body, signal) {
-  const result = await fetch(path, { method: 'POST', signal, headers: { 'X-Live': '1' }, body })
+  const result = await post(path, body, signal)
   if (!result.ok)
     throw Error(
       path === '/speech'
@@ -131,7 +132,7 @@ export function listen(
     notice.textContent = ''
   }
   async function start(owner) {
-    if (current || document.hidden) return
+    if (current || document.hidden || button.disabled) return
     const session = { owner, attempts: 0 }
     const fail = (message, error = engine === 'local' ? 'LocalVoiceError' : 'RealtimeError') => {
       if (current !== session || session.retry) return

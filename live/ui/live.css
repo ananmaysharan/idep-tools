@@ -29,6 +29,16 @@ main {
   margin-inline: auto;
   padding-block: clamp(18px, 2.6vh, 36px) 12px;
 }
+#companionHelp {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  padding: 12px 16px;
+  margin-bottom: 12px;
+  background: var(--wash);
+}
+#companionHelp span { flex: 1 1 320px }
 button, a, select, input, textarea {
   color: inherit;
   font: inherit;

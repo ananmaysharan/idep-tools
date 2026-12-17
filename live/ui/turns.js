@@ -2,7 +2,7 @@ import { benchmarkCase, clipRange, proposal } from './cases.mjs'
 import { inkPath } from './ink.mjs'
 import { fonts } from './cues.mjs'
 import { colors } from './actions.mjs'
-import { stickerColors } from '/wire/stickers.js'
+import { stickerColors } from './wire/stickers.js'
 const $ = (id) => document.getElementById(id)
 const entries = []
 let selected, playing, context, cache

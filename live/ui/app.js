@@ -1,3 +1,5 @@
+import { companion, hosted } from './companion.mjs'
+import { connectPen } from './wire/pen.js'
 import { arrangement } from './arrange.js'
 import { narration, requestsTypesetting } from './realtime.mjs'
 import { snapshot } from './snapshot.js'
@@ -16,7 +18,15 @@ import { preparedReader, defaultSpellings, extraSpellings } from './handwriting.
 const reader = preparedReader(read, () => $('spellings').value)
 let prepareTimer
 readerReady.then((result) => {
-  $('warming').textContent = result ? '' : 'Using browser handwriting recognition'
+  if (hosted && (!result || !connectPen)) {
+    $('warming').textContent = ''
+    $('companionHelp').hidden = false
+    $('pen').disabled = !connectPen
+    $('mic').disabled = !result
+    $('prepared').disabled = !result
+  } else {
+    $('warming').textContent = result ? '' : 'Using browser handwriting recognition'
+  }
 })
 
 const $ = (id) => document.getElementById(id)
@@ -34,7 +44,10 @@ if (!deck) storageWarning()
 
 function backup(el) {
   const image = el.querySelector('img')
-  if (prepared) image.src = 'slide-1.png'
+  if (prepared) {
+    image.crossOrigin = 'anonymous'
+    image.src = companion + '/slide-1.png'
+  }
   image.hidden = !prepared
   el.classList.toggle('still', prepared)
 }

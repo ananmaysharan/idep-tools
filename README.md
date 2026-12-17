@@ -12,9 +12,9 @@ The `tools` Worker in the `idep` Cloudflare account serves static files from `pu
 
 The former Workers `idep` and `idep-tools` in the personal account redirect old links. To change their destination, edit `legacy/redirect.js` and deploy with `npx wrangler deploy --config legacy/wrangler.jsonc --name <worker-name>` for each former Worker in the personal account.
 
-## Live writing
+## Live Sketch
 
-Run `node live/server.mjs` and open [Live writing](http://127.0.0.1:8766/) to build the cover slide with a Neo pen and spoken font commands. See the [local setup and rehearsal guide](live/README.md).
+Open [Live Sketch](https://tools.idep.workers.dev/live/) or the [offline version](http://127.0.0.1:8766/). Both use the [Mac companion](live/README.md) for the Neo pen, handwriting and Local voice.
 
 ## [Animation Lab](https://tools.idep.workers.dev/animation/)
 

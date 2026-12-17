@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 
-const dir = fileURLToPath(new URL('.', import.meta.url))
+const dir = process.env.IDEP_READERS ? process.env.IDEP_READERS + '/' : fileURLToPath(new URL('.', import.meta.url))
 // Launch once on demand. Close after the experiment to reclaim model memory.
 let processHandle, replies, timer
 let queue = Promise.resolve()

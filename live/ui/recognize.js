@@ -1,11 +1,12 @@
-import { readPaddleLabel } from '/wire/paddle.js'
+import { readPaddleLabel } from './wire/paddle.js'
+import { connectPen } from './wire/pen.js'
 import { local } from './inputs.js'
 import { chooseReading, verifyOptical, normalizeInk } from './handwriting.mjs'
 
 // Initialize both local readers with synthetic ink, before the first command.
 const warmup = '[[[0,0],[0,32],[12,32]]]'
 readPaddleLabel(warmup).catch(() => {})
-export const ready = local('/ink', warmup).catch(() => null)
+export const ready = connectPen ? local('/ink', warmup).catch(() => null) : Promise.resolve(null)
 
 export async function read(lines, signal, report, offer) {
   const start = performance.now()

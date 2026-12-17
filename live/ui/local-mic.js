@@ -52,7 +52,7 @@ export async function localMic(context, stream, emit, signal) {
   signal.throwIfAborted()
   signal.addEventListener('abort', stop, { once: true })
   try {
-    worker = new Worker('/wire/speech-meter.worker.js', { type: 'module' })
+    worker = new Worker('./wire/speech-meter.worker.js', { type: 'module' })
     worker.onerror = fallback
     worker.onmessage = ({ data }) => {
       if (data.failed) return fallback()

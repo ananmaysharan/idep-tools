@@ -1,6 +1,16 @@
 # Live Sketch
 
-Run `node live/server.mjs` from `idep-tools` and open [Live Sketch](http://127.0.0.1:8766/) in Helium or Chrome. The companion uses the sibling `../wireframe` checkout with its dependencies installed (`npm ci` there), macOS 27, Xcode and English speech recognition. It serves only on the loopback address. Local voice works without an API key.
+Open [Live Sketch](https://tools.idep.workers.dev/live/) in Helium or Chrome. Allow local network access when prompted. Connect the pen and enable the microphone when you’re ready. The [offline version](http://127.0.0.1:8766/) works without Internet in Local mode. Each address has separate browser permissions, saved sketches and undo history. Use the same address throughout a take.
+
+## Mac companion
+
+Run `./live/install-mac.sh` from `idep-tools` once on each Mac. The installer needs the sibling `../wireframe` checkout with its dependencies installed (`npm ci` there), Node, macOS 27, Xcode and English speech recognition. It compiles the readers and installs a private copy of the app under `~/Library/Application Support/IDEP Live Sketch`. The per-user LaunchAgent `work.idep.live-sketch` starts at login and serves only `127.0.0.1:8766`. Stop any previous development server on that port first. To update the offline copy or native code, run the installer again. To remove it, run `./live/install-mac.sh --uninstall`.
+
+Cloudflare serves the interface built by `node live/build-site.mjs` on deploy. The SDK, models, finished cover image and native helpers stay on your Mac. Local voice requires no API key. Only the production site and the local app can make browser requests to the readers. Realtime still sends audio and slide information to OpenAI when enabled and reads the key from the original checkout. The optional comparison readers also use the checkout.
+
+If the connection fails, check site permissions, open the [companion status](http://127.0.0.1:8766/health), and retry. Check `~/Library/Application Support/IDEP Live Sketch/companion.log` for launch errors. For development alongside the installed copy, run `PORT=8767 node live/server.mjs` and open http://127.0.0.1:8767/. Use `node live/check-hosted.mjs` to test production, `--local` for the offline version, or `--preview` after building the static site.
+
+## Rehearsal
 
 1. Disconnect the Neo pen from Paper Notes, Wireframe and Neo Studio. Choose **Connect pen** and select the pen. Write on Ncode paper, or draw directly on the preview with a pointer.
 2. **Sketch** opens on blank paper the first time. Write and draw in any order. Pausing or lifting the pen leaves everything in ink. The pen uses one scale for the page, even when you pause. To set the writing area, start with a wide rectangle on blank paper.

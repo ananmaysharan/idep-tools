@@ -12,13 +12,13 @@ export function speechMeter(stream) {
   }
   async function start() {
     context = new AudioContext({ sampleRate: 16000 })
-    worker = new Worker('/wire/speech-meter.worker.js', { type: 'module' })
+    worker = new Worker('./wire/speech-meter.worker.js', { type: 'module' })
     worker.onerror = stop
     worker.onmessage = ({ data }) => {
       if (data.failed) return stop()
       if (!stopped) last = data.time
     }
-    await context.audioWorklet.addModule('/speech-frames.js')
+    await context.audioWorklet.addModule('./speech-frames.js')
     if (stopped) return
     frames = new AudioWorkletNode(context, 'speech-frames', {
       channelCount: 1,

@@ -1,6 +1,6 @@
 import { drawTextPreview } from './html-text.js'
 import { inkPath } from './ink.mjs'
-import { stickerColors } from '/wire/stickers.js'
+import { stickerColors } from './wire/stickers.js'
 
 // Rasterize only the presentation surface, excluding controls, outgoing
 // animation ghosts and ink written after the end of this utterance.

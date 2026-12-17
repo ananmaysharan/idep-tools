@@ -1,4 +1,5 @@
-import { readPaddleLabel } from '/wire/paddle.js'
+import { post } from './companion.mjs'
+import { readPaddleLabel } from './wire/paddle.js'
 import { normalizeInk } from './handwriting.mjs'
 export const readers = {
   small: 'Paddle Small',
@@ -12,12 +13,7 @@ export async function recognizeRow(lines, engine, signal) {
   if (ink === '[]') return { text: '', ms: 0 }
   const result = await (async () => {
     if (engine === 'small') return readPaddleLabel(ink, signal)
-    const resp = await fetch(engine === 'pencil' ? '/ink' : '/' + engine, {
-      method: 'POST',
-      body: ink,
-      headers: { 'X-Live': '1' },
-      signal,
-    })
+    const resp = await post(engine === 'pencil' ? '/ink' : '/' + engine, ink, signal)
     if (!resp.ok) throw Error('Reader unavailable')
     return resp.json()
   })()

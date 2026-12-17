@@ -1,3 +1,4 @@
+import { post } from './companion.mjs'
 import { speechMeter } from './speech-meter.mjs'
 import { targetEdits, normalizeAlignment } from './voice-targets.mjs'
 import { validEdit, requestFor, voiceScene } from './actions.mjs'
@@ -374,11 +375,8 @@ export function realtimeMic(
   async function connect() {
     const offer = await pc.createOffer()
     await pc.setLocalDescription(offer)
-    const res = await fetch('/realtime', {
-      method: 'POST',
-      headers: { 'X-Live': '1', 'X-Live-Timing': early ? 'early' : 'default' },
-      body: offer.sdp,
-      signal: abort.signal,
+    const res = await post('/realtime', offer.sdp, abort.signal, {
+      'X-Live-Timing': early ? 'early' : 'default',
     })
     const data = await res.json().catch(() => ({}))
     if (!res.ok) throw Error(data.error || 'Realtime unavailable. Retry or choose Local.')
