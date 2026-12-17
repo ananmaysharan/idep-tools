@@ -17,19 +17,17 @@ import { preparedReader, defaultSpellings, extraSpellings } from './handwriting.
 
 const reader = preparedReader(read, () => $('spellings').value)
 let prepareTimer
-readerReady.then((result) => {
-  if (hosted && (!result || !connectPen)) {
-    $('warming').textContent = ''
-    $('companionHelp').hidden = false
-    $('pen').disabled = !connectPen
-    $('mic').disabled = !result
-    $('prepared').disabled = !result
-  } else {
-    $('warming').textContent = result ? '' : 'Using browser handwriting recognition'
-  }
-})
-
 const $ = (id) => document.getElementById(id)
+if (hosted && !connectPen) {
+  $('warming').textContent = ''
+  $('companionHelp').hidden = false
+  $('pen').disabled = $('mic').disabled = $('prepared').disabled = true
+} else {
+  readerReady.then((result) => {
+    $('warming').textContent = result ? '' : 'Using browser handwriting recognition'
+  })
+}
+
 const slide = $('slide')
 const template = slide.cloneNode(true)
 const director = view(slide.querySelector('svg'))

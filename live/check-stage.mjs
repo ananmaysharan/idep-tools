@@ -73,8 +73,8 @@ try {
   await p.fill('#spellings', 'Neha, Mira, IDEP')
   await p.click('#guide button')
   assert.equal(await p.getAttribute('[value=local]', 'aria-pressed'), 'true')
+  await p.waitForFunction(() => document.querySelector('#mic').textContent === 'Stop listening')
   await p.click('[value=realtime]')
-  await p.click('#mic')
   await p.waitForFunction(() => document.querySelector('#mic').textContent === 'Stop listening')
   await p.evaluate(() => {
     turn('quiet')
@@ -112,7 +112,7 @@ try {
   )
   await p.click('#prepared')
   await p.waitForSelector('#backup')
-  assert.equal(await p.getAttribute('#backup', 'src'), 'slide-1.png')
+  assert.equal(await p.getAttribute('#backup', 'src'), '/slide-1.png')
   assert.equal(await p.locator('#tools').isVisible(), false)
   await p.evaluate(() =>
     reply('b', [{ kind: 'edit_text', operation: 'replace', targets: ['t1'], text: 'Stale' }]),
@@ -147,10 +147,9 @@ try {
     'rgb(41, 190, 255)',
   )
   assert.equal(await p.locator('#type .text-block').textContent(), 'A different title')
-  assert.equal(await p.locator('#mic').textContent(), 'Enable voice')
   assert.equal(await p.getAttribute('[value=local]', 'aria-pressed'), 'true')
+  await p.waitForFunction(() => document.querySelector('#mic').textContent === 'Stop listening')
   await p.click('[value=realtime]')
-  await p.click('#mic')
   await p.waitForFunction(() => document.querySelector('#mic').textContent === 'Stop listening')
   async function edit(id, edits) {
     const n = await p.evaluate(() => requests.length)
@@ -279,13 +278,13 @@ try {
     Object.defineProperty(document, 'hidden', { configurable: true, value: true })
     document.dispatchEvent(new Event('visibilitychange'))
     reply('handoff', [{ kind: 'edit_text', operation: 'replace', targets: ['t1'], text: 'Late' }])
+  })
+  assert.equal(await p.evaluate(() => peerClosed && voiceTrack.readyState === 'ended'), true)
+  assert.deepEqual(await p.locator('#type .text-block').allTextContents(), previous)
+  await p.evaluate(() => {
     delete document.hidden
     document.dispatchEvent(new Event('visibilitychange'))
   })
-  assert.equal(await p.evaluate(() => peerClosed && voiceTrack.readyState === 'ended'), true)
-  assert.equal(await p.textContent('#heard'), 'Muted')
-  assert.deepEqual(await p.locator('#type .text-block').allTextContents(), previous)
-  await p.keyboard.press('m')
   await p.waitForFunction(() => document.querySelector('#mic').textContent === 'Stop listening')
   await p.keyboard.press('Escape')
   await p.waitForSelector('#present')
@@ -344,8 +343,8 @@ try {
   await p.waitForSelector('#type .text-block')
   assert.equal(await p.isChecked('#early'), true)
   assert.equal(await p.getAttribute('[value=local]', 'aria-pressed'), 'true')
+  await p.waitForFunction(() => document.querySelector('#mic').textContent === 'Stop listening')
   await p.click('[value=realtime]')
-  await p.click('#mic')
   await p.waitForFunction(() => document.querySelector('#mic').textContent === 'Stop listening')
   const original = await p.locator('#type .text-block').allTextContents()
   await p.evaluate(() => turn('part1'))

@@ -114,7 +114,9 @@ export function listen(
   let engine = engines.querySelector('[aria-pressed="true"]').value
   let usd = 0
   let current,
-    muted = false
+    muted = false,
+    resumeOwner,
+    resumeOnShow = true
   function stop() {
     if (!current) return
     getRecording()?.endAudio()
@@ -133,6 +135,8 @@ export function listen(
   }
   async function start(owner) {
     if (current || document.hidden || button.disabled) return
+    resumeOnShow = false
+    resumeOwner = undefined
     const session = { owner, attempts: 0 }
     const fail = (message, error = engine === 'local' ? 'LocalVoiceError' : 'RealtimeError') => {
       if (current !== session || session.retry) return
@@ -190,13 +194,8 @@ export function listen(
     current = session
     button.textContent = 'Cancel'
     try {
-      if (engine === 'local') {
-        session.abort = new AbortController()
-        local('/speech/warm', '', session.abort.signal).catch(() => {})
-        session.context = new AudioContext({ sampleRate: 16000 })
-        await session.context.resume()
-        if (current !== session) return
-      }
+      // Capture first. On a fresh navigation the browser can suspend Web
+      // Audio until it has granted the microphone request.
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
       })
@@ -215,6 +214,20 @@ export function listen(
         await connectRemote()
         return
       }
+      session.abort = new AbortController()
+      local('/speech/warm', '', session.abort.signal).catch(() => {})
+      session.context = new AudioContext({ sampleRate: 16000 })
+      const resumeAudio = () => session.context.resume().catch(() => {})
+      if (session.context.state === 'suspended') {
+        notice.textContent = 'Click to start listening.'
+        const options = { signal: session.abort.signal }
+        window.addEventListener('pointerdown', resumeAudio, options)
+        window.addEventListener('keydown', resumeAudio, options)
+      }
+      await session.context.resume()
+      window.removeEventListener('pointerdown', resumeAudio)
+      window.removeEventListener('keydown', resumeAudio)
+      if (current !== session) return
       const turns = localTurns()
       session.queue = Promise.resolve()
       const signal = session.abort.signal
@@ -352,7 +365,6 @@ export function listen(
       if (active && !active.closing) start(active.owner)
     }
   }
-  let resumeOwner
   function pause() {
     if (!current) return
     resumeOwner = current.owner
@@ -366,13 +378,26 @@ export function listen(
     if (current) pause()
     else if (muted) start(resumeOwner === getRecording() ? resumeOwner : undefined)
   }
-  // A tab handoff ends the session, including any pending reconnect.
-  // Focus alone can move to the audience window while this tab stays visible.
+  // Tab changes release the device and cancel pending edits. Only resume
+  // a live session, never an explicit mute, stop or failed permission request.
+  function suspend() {
+    if (!current) return
+    resumeOnShow = !current.closing
+    resumeOwner = current.owner
+    stop()
+  }
+  function activate() {
+    if (resumeOnShow && !document.hidden)
+      start(resumeOwner === getRecording() ? resumeOwner : undefined)
+  }
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) pause()
+    if (document.hidden) suspend()
+    else activate()
   })
+  window.addEventListener('pagehide', suspend)
+  window.addEventListener('pageshow', activate)
   button.onclick = () => (current ? finish() : start())
-  window.addEventListener('pagehide', stop)
+  activate()
   return {
     record(log) {
       log.event('voice-requested', { engine, alreadyListening: !!current })

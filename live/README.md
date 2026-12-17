@@ -1,6 +1,6 @@
 # Live Sketch
 
-Open [Live Sketch](https://tools.idep.workers.dev/live/) in Helium or Chrome. Allow local network access when prompted. Connect the pen and enable the microphone when you’re ready. The [offline version](http://127.0.0.1:8766/) works without Internet in Local mode. Each address has separate browser permissions, saved sketches and undo history. Use the same address throughout a take.
+Open [Live Sketch](https://tools.idep.workers.dev/live/) in Helium or Chrome. Allow local network and microphone access when prompted. Local voice starts automatically. The [offline version](http://127.0.0.1:8766/) works without Internet in Local mode. Each address has separate browser permissions, saved sketches and undo history. Use the same address throughout a take.
 
 ## Mac companion
 
@@ -14,9 +14,9 @@ If the connection fails, check site permissions, open the [companion status](htt
 
 1. Disconnect the Neo pen from Paper Notes, Wireframe and Neo Studio. Choose **Connect pen** and select the pen. Write on Ncode paper, or draw directly on the preview with a pointer.
 2. **Sketch** opens on blank paper the first time. Write and draw in any order. Pausing or lifting the pen leaves everything in ink. The pen uses one scale for the page, even when you pause. To set the writing area, start with a wide rectangle on blank paper.
-3. Enable voice. Say **“Let’s make these into circles like our stickers”** or click **Make stickers** to convert separate loops into 86 px stickers where you drew them. Say **“Add a bunch more”** to scatter extra stickers around the originals. The two commands are independent.
+3. Say **“Let’s make these into circles like our stickers”** or click **Make stickers** to convert separate loops into 86 px stickers where you drew them. Say **“Add a bunch more”** to scatter extra stickers around the originals. The two commands are independent.
 4. Say **“Use Helvetica”**, choose a font, or press Enter to typeset handwriting. Sketch reads physical lines separately and keeps likely wraps in a single editable block. Separate circles stay in ink until you request stickers. Open **Edit** to correct text. For IDEP, say **“Use the full form”** after typesetting.
-5. **Present → Audience window** opens a clean second window. Double-click it for full screen. **Undo** (⌘Z) restores ink after a conversion or removes the most recent batch of extra stickers. Reset keeps the font. The cover and its undo history are stored in IndexedDB in this browser. Refresh restores the cover with voice off. **Present** reopens the audience view. Reset is undoable. Clearing site data for this local origin erases saved work.
+5. **Present → Audience window** opens a clean second window. Double-click it for full screen. **Undo** (⌘Z) restores ink after a conversion or removes the most recent batch of extra stickers. Reset keeps the font. The cover and its undo history are stored in IndexedDB in this browser. Refresh restores the cover and starts Local voice. **Present** reopens the audience view. Reset is undoable. Clearing site data for this local origin erases saved work.
 
 In **Settings → Writing mode**, **Free text** aligns the typeset lines to a left margin. **Guided cover** follows the opening slide. Write **Mark-making for creative thinking**, **Neha + Ananmay**, then **IDEP**, requesting a font after each phrase. Choosing a font transcribes the actual ink. Press Enter in this mode to insert the prepared cue manually.
 
@@ -24,7 +24,7 @@ In **Settings → Writing mode**, **Free text** aligns the typeset lines to a le
 
 For a handoff to Figma, put Live Sketch in the first browser tab and the Figma presentation on slide 2 in the second. Make the browser window full screen and share that window. Choose **Present → Fill tab** in Live Sketch. Press **⌘2** to switch to Figma. Press **⌘1** to return and **Esc** to edit. For a standalone presentation, choose **Present → Full screen**.
 
-Switching away from the Live Sketch tab or minimizing its window stops voice, cancels pending requests and releases the microphone. Voice stays off when you return. Press **M** to resume. Pen recording continues until you stop and save.
+Switching away from the Live Sketch tab or minimizing its window stops voice, cancels pending requests and releases the microphone. Returning to the tab resumes the previous voice mode if it was listening, including a fresh paid connection if you selected Realtime. An explicit **Mute** or **Stop listening** stays in effect across tab changes. Pen recording continues until you stop and save.
 
 **Show finished cover** switches both windows to the saved [Figma cover](https://www.figma.com/slides/BUGv6JtGfqxt2iQaqpK3Xf). **Back to sketch** restores the live drawing. Press **M** to mute before moving on to the rest of the deck in Figma.
 
@@ -45,7 +45,7 @@ The slide uses a 1920 × 1080 HTML text layer inside the SVG. Strokes, stickers 
 
 ## Voice
 
-Live Sketch opens in **Local** with the microphone off. Choose **Enable voice** and wait for **Listening…**. Local uses the browser’s bundled speech detector, Mac transcription, PencilKit and browser OCR. It works without an API key. Commands run silently. Live Sketch keeps handwriting and circles as ink until you request a conversion.
+Live Sketch opens in **Local** and requests the microphone when the tab becomes visible. Wait for **Listening…** before speaking. Local uses the browser’s bundled speech detector, Mac transcription, PencilKit and browser OCR. It works without an API key. Commands run silently. Live Sketch keeps handwriting and circles as ink until you request a conversion.
 
 | Try saying | Result |
 | --- | --- |
@@ -69,7 +69,7 @@ Realtime sends up to two recent operations with the properties that changed. It 
 
 **M** outside a text field stops listening and cancels pending speech. Press it again to reconnect. A network drop triggers up to three reconnect attempts. The page and manual controls remain usable. Switching to Local gives access to the built-in commands. After a dropped request, check the page before trying it again.
 
-For Realtime, put `OPENAI_API_KEY=your-key` in `idep-tools/.env.local`. The server reads the key when connecting. Choose **Realtime** and **Enable voice** or **Record**. Wait for “Listening…” before speaking. Switch between commands to keep listening with the other engine. Switching drops pending speech and starts a fresh conversation.
+For Realtime, put `OPENAI_API_KEY=your-key` in `idep-tools/.env.local`. The server reads the key when connecting. Choose **Realtime** to switch an active microphone to Realtime. If voice is off, choose **Enable voice**. Wait for “Listening…” before speaking. Switch between commands to keep listening with the other engine. Switching drops pending speech and starts a fresh conversation.
 
 The dollar amount beneath the preview estimates Realtime usage since the page opened. It uses token counts from completed responses and the model’s [published prices](https://developers.openai.com/api/docs/models/gpt-realtime-2.1). Reloading resets the estimate.
 

@@ -43,24 +43,24 @@ try {
       headers: { 'Content-Security-Policy': policy },
     })
   })
-  if (speech) {
-    await page.addInitScript(() => {
-      navigator.mediaDevices.getUserMedia = async () => {
-        const audio = new AudioContext()
-        await audio.resume()
-        const input = audio.createMediaStreamDestination()
-        window.speak = async (wav) => {
-          const source = audio.createBufferSource()
-          source.buffer = await audio.decodeAudioData(
-            Uint8Array.from(atob(wav), (c) => c.charCodeAt(0)).buffer,
-          )
-          source.connect(input)
-          source.start(audio.currentTime + 0.7)
-        }
-        return input.stream
+  await page.addInitScript(() => {
+    window.tracks = []
+    navigator.mediaDevices.getUserMedia = async () => {
+      const audio = new AudioContext()
+      await audio.resume()
+      const input = audio.createMediaStreamDestination()
+      window.speak = async (wav) => {
+        const source = audio.createBufferSource()
+        source.buffer = await audio.decodeAudioData(
+          Uint8Array.from(atob(wav), (c) => c.charCodeAt(0)).buffer,
+        )
+        source.connect(input)
+        source.start(audio.currentTime + 0.7)
       }
-    })
-  }
+      window.tracks.push(input.stream.getAudioTracks()[0])
+      return input.stream
+    }
+  })
   await page.goto(offline ? mac : site + '/live/')
   await page.waitForFunction(() => !!document.querySelector('#mic').onclick)
   if (denied) {
@@ -70,6 +70,40 @@ try {
   } else {
     await page.waitForFunction(() => document.querySelector('#warming').textContent === '')
     assert.ok(await page.isHidden('#companionHelp'))
+    const listening = () =>
+      page.waitForFunction(
+        () => document.querySelector('#mic').getAttribute('aria-pressed') === 'true',
+      )
+    const visibility = (hidden) =>
+      page.evaluate((hidden) => {
+        Object.defineProperty(document, 'hidden', { configurable: true, value: hidden })
+        document.dispatchEvent(new Event('visibilitychange'))
+      }, hidden)
+    const tracks = () => page.evaluate(() => window.tracks.map((t) => t.readyState))
+    await listening()
+    assert.deepEqual(await tracks(), ['live'])
+    await visibility(true)
+    assert.deepEqual(await tracks(), ['ended'])
+    await visibility(false)
+    await listening()
+    await visibility(false)
+    assert.deepEqual(await tracks(), ['ended', 'live'])
+    await page.keyboard.press('m')
+    await visibility(true)
+    await visibility(false)
+    assert.equal(await page.textContent('#heard'), 'Muted')
+    assert.deepEqual(await tracks(), ['ended', 'ended'])
+    await page.keyboard.press('m')
+    await listening()
+    await page.click('#mic')
+    await page.waitForFunction(() => document.querySelector('#mic').textContent === 'Enable voice')
+    await visibility(true)
+    await visibility(false)
+    assert.equal(await page.textContent('#mic'), 'Enable voice')
+    assert.deepEqual(await tracks(), ['ended', 'ended', 'ended'])
+    await page.click('#mic')
+    await listening()
+    console.log('Auto-start, tab handoff, manual mute and stop passed')
     const result = await page.evaluate(async () => {
       const { post } = await import('./companion.mjs')
       const ink = '[[[0,0],[0,32],[12,32]]]'
@@ -132,10 +166,9 @@ try {
         }
         await page.mouse.up()
         await page.waitForSelector('#convert')
-        await page.click('#mic')
-        await page.waitForFunction(
-          () => document.querySelector('#mic').textContent === 'Stop listening',
-        )
+        await visibility(true)
+        await visibility(false)
+        await listening()
         const read = page.waitForResponse(
           (r) => r.url() === mac + '/speech' && r.request().method() === 'POST',
         )

@@ -31,6 +31,11 @@ try {
       })
     return r.continue()
   })
+  await page.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = async () => {
+      throw new DOMException('Pen-only test', 'NotAllowedError')
+    }
+  })
   await page.goto(server)
   assert.equal(await page.getAttribute('[value=local]', 'aria-pressed'), 'true')
   assert.equal(await page.getAttribute('#mic', 'aria-pressed'), 'false')
