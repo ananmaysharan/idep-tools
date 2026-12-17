@@ -8,7 +8,7 @@ Run `./live/install-mac.sh` from `idep-tools` once on each Mac. The installer ne
 
 Cloudflare serves the interface built by `node live/build-site.mjs` on deploy. The SDK, models, finished cover image and native helpers stay on your Mac. Local voice requires no API key. Only the production site and the local app can make browser requests to the readers. Realtime still sends audio and slide information to OpenAI when enabled and reads the key from the original checkout. The optional comparison readers also use the checkout.
 
-If the connection fails, check site permissions, open the [companion status](http://127.0.0.1:8766/health), and retry. Check `~/Library/Application Support/IDEP Live Sketch/companion.log` for launch errors. For development alongside the installed copy, run `PORT=8767 node live/server.mjs` and open http://127.0.0.1:8767/. Use `node live/check-hosted.mjs` to test production, `--local` for the offline version, or `--preview` after building the static site.
+If the connection fails, check site permissions, open the [companion status](http://127.0.0.1:8766/health), and retry. Check `~/Library/Application Support/IDEP Live Sketch/companion.log` for launch errors. For development alongside the installed copy, run `PORT=8767 node live/server.mjs` and open http://127.0.0.1:8767/. Use `node live/check-hosted.mjs` to test production, `--local` for the offline version, or `--preview` after building the static site. Add `--speech` to draw a circle and convert it with a synthesized voice command through a virtual microphone.
 
 ## Rehearsal
 

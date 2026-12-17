@@ -56,7 +56,18 @@ mv "$spec" "$plist"
 rm -rf "$home/previous"
 if [[ -d "$home/current" ]]; then mv "$home/current" "$home/previous"; fi
 mv "$stage" "$home/current"
-launchctl bootstrap "$domain" "$plist"
+# bootout may still be releasing the label while the old process exits.
+for ((i=0; i<20; i++)); do
+  if launchctl bootstrap "$domain" "$plist" 2>"$home/bootstrap.log"; then
+    rm -f "$home/bootstrap.log"
+    break
+  fi
+  sleep 0.25
+done
+if ! launchctl print "$job" >/dev/null 2>&1; then
+  cat "$home/bootstrap.log" >&2
+  exit 1
+fi
 for ((i=0; i<50; i++)); do
   if curl --noproxy '*' -fs http://127.0.0.1:8766/health | grep -q '"service":"idep-live"'; then
     echo 'Live Sketch ready on http://127.0.0.1:8766/'

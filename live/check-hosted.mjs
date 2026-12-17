@@ -1,6 +1,9 @@
 // Exercise hosted UI, native calls and workers without using a mic, pen or API key.
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
+import { readFile, mkdtemp, rm } from 'node:fs/promises'
+import { execFileSync } from 'node:child_process'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { browserForChecks } from './browser.mjs'
 
 const preview = process.argv.includes('--preview')
@@ -8,7 +11,8 @@ const offline = process.argv.includes('--local')
 const denied = process.argv.includes('--denied')
 const site = 'https://tools.idep.workers.dev'
 const mac = 'http://127.0.0.1:8766'
-const browser = await browserForChecks()
+const speech = process.argv.includes('--speech')
+const browser = await browserForChecks(['--autoplay-policy=no-user-gesture-required'])
 try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 940 } })
   if (!offline && !denied)
@@ -39,6 +43,24 @@ try {
       headers: { 'Content-Security-Policy': policy },
     })
   })
+  if (speech) {
+    await page.addInitScript(() => {
+      navigator.mediaDevices.getUserMedia = async () => {
+        const audio = new AudioContext()
+        await audio.resume()
+        const input = audio.createMediaStreamDestination()
+        window.speak = async (wav) => {
+          const source = audio.createBufferSource()
+          source.buffer = await audio.decodeAudioData(
+            Uint8Array.from(atob(wav), (c) => c.charCodeAt(0)).buffer,
+          )
+          source.connect(input)
+          source.start(audio.currentTime + 0.7)
+        }
+        return input.stream
+      }
+    })
+  }
   await page.goto(offline ? mac : site + '/live/')
   await page.waitForFunction(() => !!document.querySelector('#mic').onclick)
   if (denied) {
@@ -89,6 +111,43 @@ try {
     await page.click('#commit')
     await page.waitForSelector('#type .text-block')
     console.log('Typeset', await page.locator('#type .text-block').allTextContents())
+    if (speech) {
+      const dir = await mkdtemp(join(tmpdir(), 'idep-synthetic-'))
+      try {
+        const file = join(dir, 'command.wav')
+        execFileSync('say', [
+          '-o',
+          file,
+          '--file-format=WAVE',
+          '--data-format=LEI16@16000',
+          'Make these into stickers.',
+        ])
+        for (let i = 0; i <= 40; i++) {
+          const angle = (Math.PI * i) / 20
+          await page.mouse.move(
+            box.x + 350 + 40 * Math.cos(angle),
+            box.y + 260 + 40 * Math.sin(angle),
+          )
+          if (!i) await page.mouse.down()
+        }
+        await page.mouse.up()
+        await page.waitForSelector('#convert')
+        await page.click('#mic')
+        await page.waitForFunction(
+          () => document.querySelector('#mic').textContent === 'Stop listening',
+        )
+        const read = page.waitForResponse(
+          (r) => r.url() === mac + '/speech' && r.request().method() === 'POST',
+        )
+        await page.evaluate((wav) => window.speak(wav), await readFile(file, 'base64'))
+        console.log('Mac transcription', await (await read).json())
+        await page.waitForSelector('#stickers image')
+        assert.equal(await page.locator('#stickers image').count(), 1)
+        console.log('Spoken conversion passed')
+      } finally {
+        await rm(dir, { recursive: true, force: true })
+      }
+    }
   }
   assert.deepEqual(failures, [])
 } finally {
