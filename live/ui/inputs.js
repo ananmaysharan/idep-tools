@@ -5,9 +5,6 @@ import { localMic } from './local-mic.js'
 import { penStream } from './pen.mjs'
 import { connectPen } from './wire/pen.js'
 
-// Pace Local edits from the end of speech, including recognition and queue time.
-const localResponseMs = 1000
-
 export async function local(path, body, signal) {
   const result = await post(path, body, signal)
   if (!result.ok)
@@ -282,23 +279,6 @@ export function listen(
             if (turn.record && log) turn.record.interpreting = log.mark()
             turn.intents = turns.begin(turn, text, started)
             turn.cancelled = () => current !== session
-            turn.beforeApply = async () => {
-              signal.throwIfAborted()
-              const start = performance.now()
-              const remaining = received - metrics.detectionMs + localResponseMs - start
-              if (remaining <= 0) return
-              await new Promise((resolve) => {
-                const timer = setTimeout(done, remaining)
-                function done() {
-                  clearTimeout(timer)
-                  signal.removeEventListener('abort', done)
-                  resolve()
-                }
-                signal.addEventListener('abort', done, { once: true })
-              })
-              metrics.delayMs = Math.round(performance.now() - start)
-              signal.throwIfAborted()
-            }
             const status = await apply(text, log, started, metrics, undefined, turn)
             turns.end(turn, text, received - metrics.detectionMs, status, turn.localActions)
           })

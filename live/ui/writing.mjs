@@ -516,7 +516,6 @@ export function writing({
         if (pending === job) pending = null
       }
     }
-    if (turn.beforeApply) await turn.beforeApply()
     if (active !== null) await defer(() => true)
     check(turn)
     if (undo) return undoSpeech(force)

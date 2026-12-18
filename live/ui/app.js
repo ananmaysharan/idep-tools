@@ -528,8 +528,7 @@ async function voice(text, log, started, metrics, actions, turn = capture()) {
   if (metrics.engine === 'local' ? actions?.length : !metrics.wait && !narration(text))
     controller.remember(text, actions || [], status)
   if (metrics.engine === 'local') $('heard').textContent = 'Listening…'
-  const elapsed = Math.round(performance.now() - applying)
-  const applyMs = Math.max(0, elapsed - (metrics.delayMs || 0))
+  const applyMs = Math.round(performance.now() - applying)
   const row = log?.speech(
     text,
     actions || [],
@@ -542,7 +541,7 @@ async function voice(text, log, started, metrics, actions, turn = capture()) {
     if (row?.timing)
       requestAnimationFrame(() => {
         const wait = Math.round(performance.now() - applying)
-        row.timing.paintWaitMs = wait - elapsed
+        row.timing.paintWaitMs = wait - applyMs
         if (metrics.engine === 'local')
           row.timing.estimatedVisibleMs =
             metrics.detectionMs + metrics.transcribeMs + metrics.queueMs + wait

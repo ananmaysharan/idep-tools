@@ -99,31 +99,16 @@ function deck(text = 'Different title') {
 test('a pending Local edit leaves newer ink alone and a muted undo is cancelled', async () => {
   const { app, say } = deck()
   circle(app, 500)
-  const waiting = Promise.withResolvers()
-  const gate = Promise.withResolvers()
-  const edit = say('Make these stickers', {
-    ...app.capture(),
-    beforeApply: () => {
-      waiting.resolve()
-      return gate.promise
-    },
-  })
-  await waiting.promise
+  const edit = say('Make these stickers')
   circle(app, 710)
   assert.equal(app.state.stickers.length, 0)
-  gate.resolve()
   await edit
   assert.equal(app.state.stickers.length, 1)
   assert.equal((await app.scene(app.capture())).loops, 1)
 
   let muted = false
-  const undo = say('Undo that', {
-    ...app.capture(),
-    beforeApply: () => {
-      muted = true
-    },
-    cancelled: () => muted,
-  })
+  const undo = say('Undo that', { ...app.capture(), cancelled: () => muted })
+  muted = true
   await assert.rejects(undo, /cancelled/)
   assert.equal(app.state.stickers.length, 1)
 })
